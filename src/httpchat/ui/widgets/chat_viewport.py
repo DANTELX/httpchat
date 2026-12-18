@@ -21,9 +21,10 @@ class ChatViewport(VerticalScroll):
     def compose(self) -> ComposeResult:
         banner = Static(
             "[bold]Welcome to httpchat[/]\n"
-            "Compose an HTTP request below and press [bold cyan]Ctrl+Enter[/] "
-            "or click [bold]Send[/] to begin.\n"
-            "[dim]Ctrl+P: Live Raw Preview  |  Space/Enter on a bubble: Expand/Collapse[/]",
+            "Build your request step-by-step in the [bold cyan]httpchat >[/] prompt below:\n"
+            '[dim]POST /login {"user":"alice"}  ·  /header Accept: application/json  ·  '
+            "/send  ·  /help\n"
+            "Ctrl+P: Raw/curl  |  Ctrl+G: Form Composer  |  Ctrl+S: State  |  Space: Expand[/]",
             id="empty-state",
         )
         self._empty_banner = banner

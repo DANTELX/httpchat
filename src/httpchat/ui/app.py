@@ -11,7 +11,7 @@ import httpx
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.widgets import Footer
+from textual.widgets import Footer, Input
 
 from httpchat.http_engine.client import HttpClient
 from httpchat.http_engine.curl_export import to_curl
@@ -31,6 +31,7 @@ from httpchat.session.exporter import (
 from httpchat.session.search import SearchHit
 from httpchat.session.state import SessionStateManager, apply_carryover, detect_carryover
 from httpchat.session.storage import SessionStorage
+from httpchat.ui.modals.body_editor import BodyEditorModal
 from httpchat.ui.modals.export_modal import ExportAction, ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
 from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
@@ -54,7 +55,8 @@ class HttpChatApp(App[None]):
 
     BINDINGS = [
         Binding("ctrl+enter", "send_request", "Send", priority=True),
-        Binding("ctrl+p", "toggle_preview", "Raw", priority=True),
+        Binding("ctrl+p", "toggle_preview", "Raw/curl", priority=True),
+        Binding("ctrl+g", "toggle_composer_mode", "Form/Prompt", priority=True),
         Binding("ctrl+s", "open_state_drawer", "State", priority=True),
         Binding("ctrl+f", "open_search", "Search", priority=True),
         Binding("ctrl+e", "open_export", "Export", priority=True),
@@ -111,10 +113,11 @@ class HttpChatApp(App[None]):
             try:
                 transcript = self.storage.load_session(self.session_id)
                 self._load_transcript_into_ui(transcript)
-                return
             except Exception:
-                pass
-        self.storage.start_session(self.current_transcript())
+                self.storage.start_session(self.current_transcript())
+        else:
+            self.storage.start_session(self.current_transcript())
+        self.query_one("#prompt-input", Input).focus()
 
     async def on_unmount(self) -> None:
         await self.http_client.aclose()
@@ -169,15 +172,24 @@ class HttpChatApp(App[None]):
         self.query_one(Composer).trigger_send()
 
     def action_toggle_preview(self) -> None:
-        """Toggle the live raw HTTP preview pane."""
+        """Toggle the live raw HTTP preview pane (Form) or Raw/curl format (Prompt)."""
         self.query_one(Composer).toggle_preview()
 
-    def action_pick_file(self) -> None:
+    def action_toggle_composer_mode(self) -> None:
+        """Toggle between the CLI command prompt and the Form composer (Ctrl+G)."""
+        self.query_one(Composer).toggle_mode()
+
+    def action_pick_file(self, file_mode: str | None = None) -> None:
         """Open the built-in file picker modal to attach a file to the composer."""
 
         def _handle_pick(path: Path | None) -> None:
             if path is not None:
-                self.query_one(Composer).attach_file(path)
+                mode_arg = (
+                    "binary"
+                    if file_mode == "binary"
+                    else ("multipart" if file_mode == "multipart" else None)
+                )
+                self.query_one(Composer).attach_file(path, file_mode=mode_arg)
 
         self.push_screen(FilePickerModal(mode="open"), callback=_handle_pick)
 
@@ -348,8 +360,34 @@ class HttpChatApp(App[None]):
         self.notify(f"Pinned: {', '.join(applied)}", title="Session State Updated")
 
     @on(Composer.PickFileRequested)
-    def _on_pick_file_requested(self) -> None:
-        self.action_pick_file()
+    def _on_pick_file_requested(self, event: Composer.PickFileRequested) -> None:
+        self.action_pick_file(file_mode=event.file_mode)
+
+    @on(Composer.CommandActionRequested)
+    def _on_command_action_requested(self, event: Composer.CommandActionRequested) -> None:
+        res = event.result
+        if res.kind == "open_state":
+            self.action_open_state_drawer()
+        elif res.kind == "open_search":
+            self.action_open_search()
+        elif res.kind == "open_export":
+            self.action_open_export()
+        elif res.kind == "open_file_picker":
+            self.action_pick_file(file_mode=res.file_mode)
+        elif res.kind == "open_body_editor":
+            composer = self.query_one(Composer)
+
+            def _handle_body(body: RequestBody | None) -> None:
+                if body is not None:
+                    composer.set_body(body)
+
+            self.push_screen(
+                BodyEditorModal(
+                    initial_body=composer.draft.body,
+                    initial_mode=res.initial_body_mode,
+                ),
+                callback=_handle_body,
+            )
 
     @on(Composer.SendRequested)
     def _on_send_requested(self, event: Composer.SendRequested) -> None:

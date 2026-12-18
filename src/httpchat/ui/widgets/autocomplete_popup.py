@@ -11,6 +11,7 @@ from textual.message import Message
 from textual.widgets import Static
 
 from httpchat.autocomplete import FuzzyMatch, suggest_header_names, suggest_header_values
+from httpchat.commands import PromptSuggestion, RequestDraft, suggest_prompt_completions
 
 
 class _SuggestionRow(Static):
@@ -116,6 +117,79 @@ class AutocompletePopup(Vertical):
         for idx, match in enumerate(self._matches):
             prefix = "▸ " if idx == self._selected_idx else "  "
             label = f"[bold]{escape(prefix + match.text)}[/]  [dim]{escape(match.description)}[/]"
+            row = _SuggestionRow(idx, label)
+            if idx == self._selected_idx:
+                row.add_class("ac-selected")
+            self.mount(row)
+
+    def on_click(self, event: events.Click) -> None:
+        if isinstance(event.widget, _SuggestionRow):
+            self._selected_idx = event.widget.index
+            self.accept_current()
+
+
+class PromptAutocompletePopup(Vertical):
+    """Floating suggestion list for slash commands, headers, and methods in Prompt Mode."""
+
+    class PromptSuggestionAccepted(Message):
+        """Emitted when a prompt suggestion is accepted via keyboard or click."""
+
+        def __init__(self, suggestion: PromptSuggestion) -> None:
+            super().__init__()
+            self.suggestion = suggestion
+
+    def __init__(self) -> None:
+        super().__init__(id="prompt-autocomplete")
+        self._suggestions: list[PromptSuggestion] = []
+        self._selected_idx = 0
+
+    def on_mount(self) -> None:
+        self.display = False
+
+    @property
+    def is_open(self) -> bool:
+        return bool(self.display and self._suggestions)
+
+    @property
+    def suggestions(self) -> list[PromptSuggestion]:
+        return list(self._suggestions)
+
+    def update_for_prompt(self, raw_text: str, draft: RequestDraft) -> None:
+        """Compute and render suggestions for the current command prompt text."""
+        self._suggestions = suggest_prompt_completions(raw_text, draft, limit=6)
+        self._selected_idx = 0
+        self._render_rows()
+
+    def move_selection(self, delta: int) -> None:
+        if not self._suggestions:
+            return
+        self._selected_idx = (self._selected_idx + delta) % len(self._suggestions)
+        self._render_rows()
+
+    def accept_current(self) -> PromptSuggestion | None:
+        if not self.is_open:
+            return None
+        chosen = self._suggestions[self._selected_idx]
+        self.post_message(self.PromptSuggestionAccepted(chosen))
+        self.dismiss()
+        return chosen
+
+    def dismiss(self) -> None:
+        self._suggestions = []
+        self.display = False
+
+    def _render_rows(self) -> None:
+        for child in list(self.children):
+            child.remove()
+
+        if not self._suggestions:
+            self.display = False
+            return
+
+        self.display = True
+        for idx, item in enumerate(self._suggestions):
+            prefix = "▸ " if idx == self._selected_idx else "  "
+            label = f"[bold]{escape(prefix + item.display)}[/]  [dim]{escape(item.description)}[/]"
             row = _SuggestionRow(idx, label)
             if idx == self._selected_idx:
                 row.add_class("ac-selected")

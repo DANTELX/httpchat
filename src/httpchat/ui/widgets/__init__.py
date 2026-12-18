@@ -1,6 +1,6 @@
 """Reusable Textual widgets for httpchat."""
 
-from httpchat.ui.widgets.autocomplete_popup import AutocompletePopup
+from httpchat.ui.widgets.autocomplete_popup import AutocompletePopup, PromptAutocompletePopup
 from httpchat.ui.widgets.bubble import (
     MessageBubble,
     RequestBubble,
@@ -16,6 +16,7 @@ __all__ = [
     "ChatViewport",
     "Composer",
     "MessageBubble",
+    "PromptAutocompletePopup",
     "RequestBubble",
     "ResponseBubble",
     "StatusBar",

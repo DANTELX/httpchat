@@ -133,16 +133,108 @@ ResponseBubble.status-err {
 Composer {
     dock: bottom;
     height: auto;
-    max-height: 22;
+    max-height: 26;
     background: $panel;
     border-top: solid $primary-darken-1;
+    padding: 1 2;
+}
+
+/* Antigravity-style Prompt Mode */
+#prompt-mode-view {
+    width: 100%;
+    height: auto;
+}
+
+#draft-preview-box {
+    width: 100%;
+    height: auto;
+    min-height: 4;
+    max-height: 11;
+    background: $surface;
+    border: round $primary-darken-1;
+    padding: 0 2;
+    margin-bottom: 1;
+}
+
+#draft-preview-box.draft-ok {
+    border: round $success-darken-1;
+}
+
+#draft-preview-box.draft-warn {
+    border: round $warning;
+}
+
+#draft-preview-box.draft-err {
+    border: round $error;
+}
+
+#draft-preview-text {
+    width: 100%;
+    height: auto;
+    color: $text;
+}
+
+#prompt-autocomplete {
+    width: 100%;
+    height: auto;
+    max-height: 8;
+    background: $surface;
+    border: round $accent;
     padding: 0 1;
+    margin-bottom: 1;
+}
+
+#prompt-input-box {
+    width: 100%;
+    height: 3;
+    border: round $primary;
+    background: $surface;
+    padding: 0 1;
+    align-vertical: middle;
+}
+
+#prompt-input-box:focus-within {
+    border: round $accent;
+}
+
+#prompt-sigil {
+    width: auto;
+    color: $accent;
+    text-style: bold;
+    margin-right: 1;
+}
+
+#prompt-input {
+    width: 1fr;
+    border: none;
+    background: transparent;
+    padding: 0;
+}
+
+#prompt-hint {
+    width: auto;
+    color: $text-muted;
+    margin-left: 1;
+}
+
+#prompt-feedback {
+    width: 100%;
+    height: 1;
+    padding: 0 1;
+    margin-top: 1;
+}
+
+/* Form Composer Mode (Ctrl+G) */
+#form-mode-view {
+    width: 100%;
+    height: auto;
 }
 
 #composer-top-row {
     width: 100%;
     height: 3;
     align-vertical: middle;
+    margin-bottom: 1;
 }
 
 #method-select {
@@ -169,7 +261,7 @@ Composer {
 #composer-main-split {
     width: 100%;
     height: auto;
-    max-height: 15;
+    max-height: 16;
 }
 
 #composer-fields {
@@ -181,6 +273,7 @@ Composer {
     width: 100%;
     height: 3;
     align-vertical: middle;
+    margin-bottom: 1;
 }
 
 #autocomplete-popup {
@@ -190,6 +283,7 @@ Composer {
     background: $surface;
     border: round $accent;
     padding: 0 1;
+    margin-bottom: 1;
 }
 
 .ac-row {
@@ -219,12 +313,14 @@ Composer {
     max-height: 3;
     color: $text-muted;
     padding: 0 1;
+    margin-bottom: 1;
 }
 
 #body-controls-row {
     width: 100%;
     height: 3;
     align-vertical: middle;
+    margin-bottom: 1;
 }
 
 #body-mode-select {
@@ -239,16 +335,16 @@ Composer {
 
 #body-area {
     width: 100%;
-    height: 6;
+    height: 5;
     margin-top: 0;
 }
 
 #raw-preview-pane {
     width: 45%;
-    height: 13;
+    height: 14;
     border-left: solid $primary-darken-2;
-    padding: 0 1;
-    margin-left: 1;
+    padding: 0 2;
+    margin-left: 2;
     overflow-y: auto;
     display: none;
 }
@@ -260,6 +356,7 @@ Composer {
 #raw-preview-title {
     color: $accent;
     text-style: bold;
+    margin-bottom: 1;
 }
 
 #raw-preview-text {
@@ -272,6 +369,7 @@ Composer {
     width: 100%;
     height: 1;
     padding: 0 1;
+    margin-top: 1;
 }
 
 .val-ok {
@@ -394,4 +492,13 @@ ModalScreen {
     height: 1;
     color: $text-muted;
     margin-top: 0;
+}
+
+#body-editor-area {
+    height: 12;
+    margin: 1 0;
+}
+
+#body-editor-status {
+    height: 1;
 }
