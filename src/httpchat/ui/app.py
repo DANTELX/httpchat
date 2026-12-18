@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -13,9 +15,27 @@ from textual.widgets import Footer
 
 from httpchat.http_engine.client import HttpClient
 from httpchat.http_engine.curl_export import to_curl
-from httpchat.models import RequestBody, RequestMessage, ResponseMessage, SessionState
+from httpchat.models import (
+    RequestBody,
+    RequestMessage,
+    ResponseMessage,
+    SessionState,
+    SessionTranscript,
+)
+from httpchat.session.exporter import (
+    export_http_file,
+    export_jsonl,
+    export_markdown,
+    replay_transcript,
+)
+from httpchat.session.search import SearchHit
+from httpchat.session.state import SessionStateManager, apply_carryover, detect_carryover
+from httpchat.session.storage import SessionStorage
+from httpchat.ui.modals.export_modal import ExportAction, ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
 from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
+from httpchat.ui.modals.search_modal import SearchModal
+from httpchat.ui.modals.state_drawer import StateDrawerModal
 from httpchat.ui.widgets.bubble import MessageBubble, ResponseBubble
 from httpchat.ui.widgets.chat_viewport import ChatViewport
 from httpchat.ui.widgets.composer import Composer
@@ -23,7 +43,7 @@ from httpchat.ui.widgets.status_bar import StatusBar
 
 
 def _default_session_id() -> str:
-    return datetime.now().strftime("%Y-%m-%d-session")
+    return datetime.now().strftime("%Y-%m-%d-%H%M%S")
 
 
 class HttpChatApp(App[None]):
@@ -34,12 +54,15 @@ class HttpChatApp(App[None]):
 
     BINDINGS = [
         Binding("ctrl+enter", "send_request", "Send", priority=True),
-        Binding("ctrl+p", "toggle_preview", "Raw Preview", priority=True),
-        Binding("ctrl+o", "pick_file", "Attach File", priority=True),
-        Binding("i", "inspect_bubble", "Inspect", show=True),
-        Binding("c", "copy_bubble_curl", "Copy curl", show=True),
-        Binding("r", "duplicate_bubble", "Duplicate", show=True),
-        Binding("v", "diff_bubble", "Diff", show=True),
+        Binding("ctrl+p", "toggle_preview", "Raw", priority=True),
+        Binding("ctrl+s", "open_state_drawer", "State", priority=True),
+        Binding("ctrl+f", "open_search", "Search", priority=True),
+        Binding("ctrl+e", "open_export", "Export", priority=True),
+        Binding("ctrl+o", "pick_file", "File", priority=True),
+        Binding("i", "inspect_bubble", "Inspect", show=False),
+        Binding("c", "copy_bubble_curl", "Copy curl", show=False),
+        Binding("r", "duplicate_bubble", "Duplicate", show=False),
+        Binding("v", "diff_bubble", "Diff", show=False),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
@@ -48,15 +71,26 @@ class HttpChatApp(App[None]):
         base_url: str = "",
         session_id: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        storage: SessionStorage | None = None,
     ) -> None:
         super().__init__()
         self.base_url = base_url.strip()
         self.session_id = session_id or _default_session_id()
         self.state = SessionState()
+        self.state_manager = SessionStateManager(self.state)
+        self.storage = storage or self._create_default_storage()
         self.http_client = HttpClient(transport=transport)
         self.messages: list[RequestMessage | ResponseMessage] = []
         self.pending_downloads: dict[str, bytes] = {}
         self._msg_seq = 0
+
+    @staticmethod
+    def _create_default_storage() -> SessionStorage:
+        try:
+            return SessionStorage()
+        except OSError:
+            fallback = Path(tempfile.gettempdir()) / f"httpchat-{os.getuid()}"
+            return SessionStorage(config_dir=fallback)
 
     def compose(self) -> ComposeResult:
         yield StatusBar(
@@ -71,8 +105,43 @@ class HttpChatApp(App[None]):
         yield Composer(base_url=self.base_url, variables=self.state.variables)
         yield Footer()
 
+    def on_mount(self) -> None:
+        path = self.storage.session_path(self.session_id)
+        if path.exists():
+            try:
+                transcript = self.storage.load_session(self.session_id)
+                self._load_transcript_into_ui(transcript)
+                return
+            except Exception:
+                pass
+        self.storage.start_session(self.current_transcript())
+
     async def on_unmount(self) -> None:
         await self.http_client.aclose()
+
+    def current_transcript(self) -> SessionTranscript:
+        """Build a SessionTranscript snapshot of the active conversation."""
+        return SessionTranscript(
+            session_id=self.session_id,
+            base_url=self.base_url,
+            state=self.state,
+            messages=list(self.messages),
+        )
+
+    def _load_transcript_into_ui(self, transcript: SessionTranscript) -> None:
+        self.session_id = transcript.session_id
+        if transcript.base_url:
+            self.base_url = transcript.base_url
+        self.state_manager.replace_state(transcript.state)
+        self.messages = list(transcript.messages)
+        self._msg_seq = len(self.messages)
+
+        viewport = self.query_one(ChatViewport)
+        viewport.clear_messages()
+        for msg in self.messages:
+            viewport.add_message(msg)
+
+        self._on_state_updated(record=False)
 
     def _next_msg_id(self) -> str:
         self._msg_seq += 1
@@ -88,6 +157,12 @@ class HttpChatApp(App[None]):
             var_count=len(self.state.variables),
             in_flight=in_flight,
         )
+
+    def _on_state_updated(self, record: bool = True) -> None:
+        self._sync_status_bar()
+        self.query_one(Composer).set_context(self.base_url, self.state.variables)
+        if record:
+            self.storage.append_state(self.session_id, self.state)
 
     def action_send_request(self) -> None:
         """Validate and trigger sending the request currently in the composer."""
@@ -106,41 +181,66 @@ class HttpChatApp(App[None]):
 
         self.push_screen(FilePickerModal(mode="open"), callback=_handle_pick)
 
-    @on(ResponseBubble.SaveRequested)
-    def _on_save_requested(self, event: ResponseBubble.SaveRequested) -> None:
-        bubble = event.bubble
-        resp = bubble.resp
-        if resp.file_info is None or resp.id not in self.pending_downloads:
-            return
+    def action_open_state_drawer(self) -> None:
+        """Open the Session State, Cookie Jar & Snapshots drawer (Ctrl+S)."""
 
-        def _handle_save(dest: Path | None) -> None:
-            if dest is None:
-                return
-            payload = self.pending_downloads.pop(resp.id, None)
-            if payload is None:
-                return
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(payload)
-            assert resp.file_info is not None
-            resp.file_info.status = "saved"
-            resp.file_info.saved_path = str(dest)
-            bubble.refresh_file_card()
-            self.notify(f"Saved file to {dest}", title="File Saved")
+        def _handle_close(dirty: bool | None) -> None:
+            if dirty:
+                self._on_state_updated(record=True)
 
         self.push_screen(
-            FilePickerModal(mode="save", default_filename=resp.file_info.filename),
-            callback=_handle_save,
+            StateDrawerModal(self.state_manager, self.storage),
+            callback=_handle_close,
         )
 
-    @on(ResponseBubble.DiscardRequested)
-    def _on_discard_requested(self, event: ResponseBubble.DiscardRequested) -> None:
-        bubble = event.bubble
-        resp = bubble.resp
-        self.pending_downloads.pop(resp.id, None)
-        if resp.file_info is not None:
-            resp.file_info.status = "discarded"
-            bubble.refresh_file_card()
-            self.notify(f"Discarded {resp.file_info.filename}", title="Payload Discarded")
+    def action_open_search(self) -> None:
+        """Open the in-session and cross-session fuzzy search modal (Ctrl+F)."""
+
+        def _handle_hit(hit: SearchHit | None) -> None:
+            if hit is None:
+                return
+            if hit.session_id != self.session_id:
+                try:
+                    loaded = self.storage.load_session(hit.session_id)
+                except OSError as exc:
+                    self.notify(str(exc), title="Load Error", severity="error")
+                    return
+                self._load_transcript_into_ui(loaded)
+            viewport = self.query_one(ChatViewport)
+            self.call_after_refresh(viewport.focus_message, hit.message_id)
+
+        self.push_screen(
+            SearchModal(self.current_transcript(), self.storage),
+            callback=_handle_hit,
+        )
+
+    def action_open_export(self) -> None:
+        """Open the Export & Session Replay modal (Ctrl+E)."""
+
+        def _handle_action(action: ExportAction | None) -> None:
+            if action is None:
+                return
+            if action.kind == "replay":
+                self._execute_replay(action.base_url_override)
+                return
+
+            transcript = self.current_transcript()
+            if action.format == "md":
+                content = export_markdown(transcript, mask_secrets=action.mask_secrets)
+            elif action.format == "http":
+                content = export_http_file(transcript, mask_secrets=action.mask_secrets)
+            else:
+                content = export_jsonl(transcript, mask_secrets=action.mask_secrets)
+
+            out = Path(action.output_path).expanduser()
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(content, encoding="utf-8")
+            self.notify(f"Exported {action.format.upper()} to {out}", title="Export Complete")
+
+        self.push_screen(
+            ExportModal(self.session_id, self.base_url),
+            callback=_handle_action,
+        )
 
     def _selected_bubble_message(self) -> RequestMessage | ResponseMessage | None:
         focused = self.focused
@@ -199,6 +299,54 @@ class HttpChatApp(App[None]):
             return
         self.push_screen(DiffModal(msg, self.messages))
 
+    @on(ResponseBubble.SaveRequested)
+    def _on_save_requested(self, event: ResponseBubble.SaveRequested) -> None:
+        bubble = event.bubble
+        resp = bubble.resp
+        if resp.file_info is None or resp.id not in self.pending_downloads:
+            return
+
+        def _handle_save(dest: Path | None) -> None:
+            if dest is None:
+                return
+            payload = self.pending_downloads.pop(resp.id, None)
+            if payload is None:
+                return
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(payload)
+            assert resp.file_info is not None
+            resp.file_info.status = "saved"
+            resp.file_info.saved_path = str(dest)
+            bubble.refresh_file_card()
+            self.storage.update_file_info(self.session_id, resp.id, resp.file_info)
+            self.notify(f"Saved file to {dest}", title="File Saved")
+
+        self.push_screen(
+            FilePickerModal(mode="save", default_filename=resp.file_info.filename),
+            callback=_handle_save,
+        )
+
+    @on(ResponseBubble.DiscardRequested)
+    def _on_discard_requested(self, event: ResponseBubble.DiscardRequested) -> None:
+        bubble = event.bubble
+        resp = bubble.resp
+        self.pending_downloads.pop(resp.id, None)
+        if resp.file_info is not None:
+            resp.file_info.status = "discarded"
+            bubble.refresh_file_card()
+            self.storage.update_file_info(self.session_id, resp.id, resp.file_info)
+            self.notify(f"Discarded {resp.file_info.filename}", title="Payload Discarded")
+
+    @on(ResponseBubble.PinCarryOverRequested)
+    def _on_pin_carryover(self, event: ResponseBubble.PinCarryOverRequested) -> None:
+        bubble = event.bubble
+        if bubble.carryover is None or bubble.carryover.is_empty:
+            return
+        applied = apply_carryover(self.state_manager, bubble.carryover)
+        bubble.mark_carryover_pinned()
+        self._on_state_updated(record=True)
+        self.notify(f"Pinned: {', '.join(applied)}", title="Session State Updated")
+
     @on(Composer.PickFileRequested)
     def _on_pick_file_requested(self) -> None:
         self.action_pick_file()
@@ -239,8 +387,11 @@ class HttpChatApp(App[None]):
             if pending is not None:
                 self.pending_downloads[resp_msg.id] = pending
             self.messages.extend([req_msg, resp_msg])
+            self.storage.append_message(self.session_id, req_msg)
+            self.storage.append_message(self.session_id, resp_msg)
+            carryover = detect_carryover(resp_msg, req_msg.url)
             viewport.add_message(req_msg)
-            viewport.add_message(resp_msg)
+            viewport.add_message(resp_msg, carryover=carryover)
         except Exception as exc:
             err_msg = ResponseMessage(
                 id=resp_id,
@@ -252,7 +403,34 @@ class HttpChatApp(App[None]):
                 raw_http=f"ERROR: {exc}",
             )
             self.messages.append(err_msg)
+            self.storage.append_message(self.session_id, err_msg)
             viewport.add_message(err_msg)
             self.notify(str(exc), title="HTTP Error", severity="error")
+        finally:
+            self._sync_status_bar(in_flight=False)
+
+    @work(exclusive=True)
+    async def _execute_replay(self, base_url_override: str) -> None:
+        transcript = self.current_transcript()
+        viewport = self.query_one(ChatViewport)
+        self._sync_status_bar(in_flight=True)
+        try:
+
+            async def _on_step(req: RequestMessage, resp: ResponseMessage) -> None:
+                self.messages.extend([req, resp])
+                self.storage.append_message(self.session_id, req)
+                self.storage.append_message(self.session_id, resp)
+                viewport.add_message(req)
+                viewport.add_message(resp, carryover=detect_carryover(resp, req.url))
+
+            steps = await replay_transcript(
+                transcript,
+                self.http_client,
+                base_url_override=base_url_override or None,
+                on_step=_on_step,
+            )
+            self.notify(f"Replayed {len(steps)} request(s)", title="Replay Complete")
+        except Exception as exc:
+            self.notify(str(exc), title="Replay Error", severity="error")
         finally:
             self._sync_status_bar(in_flight=False)
