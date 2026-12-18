@@ -1,10 +1,15 @@
-"""Headless Textual Pilot tests for MVP httpchat TUI."""
+"""Headless Textual Pilot tests for httpchat TUI."""
+
+from pathlib import Path
 
 import httpx
-from textual.widgets import Input, Select, Static, TextArea
+from textual.widgets import Checkbox, Input, Select, Static, TextArea
 
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
 from httpchat.ui.app import HttpChatApp
+from httpchat.ui.modals.file_picker import FilePickerModal
+from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
+from httpchat.ui.widgets.autocomplete_popup import AutocompletePopup
 from httpchat.ui.widgets.bubble import RequestBubble, ResponseBubble
 from httpchat.ui.widgets.composer import Composer
 
@@ -16,6 +21,17 @@ def _mock_transport() -> httpx.MockTransport:
             return httpx.Response(200, json=lines)
         if request.url.path == "/echo":
             return httpx.Response(201, json={"received": request.content.decode("utf-8")})
+        if request.url.path == "/report.pdf":
+            return httpx.Response(
+                200,
+                headers={
+                    "Content-Type": "application/pdf",
+                    "Content-Disposition": 'attachment; filename="report.pdf"',
+                },
+                content=b"%PDF-1.4\nhello",
+            )
+        if request.url.path == "/v2":
+            return httpx.Response(200, json={"hello": "v2"})
         return httpx.Response(200, json={"hello": "world"})
 
     return httpx.MockTransport(handler)
@@ -95,3 +111,143 @@ async def test_tui_live_preview_and_validation_errors() -> None:
         assert val_bar.has_class("val-ok")
         preview_text = str(app.query_one("#raw-preview-text", Static).render())
         assert "POST /login HTTP/1.1" in preview_text
+
+
+async def test_tui_header_autocomplete_popup_and_tab_accept() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test() as pilot:
+        header_input = app.query_one("#header-input", Input)
+        header_input.focus()
+        await pilot.press("c", "t", "y")
+        await pilot.pause()
+
+        popup = app.query_one(AutocompletePopup)
+        assert popup.is_open is True
+        assert popup.matches[0].text == "Content-Type"
+
+        await pilot.press("tab")
+        await pilot.pause()
+        assert header_input.value == "Content-Type: "
+        assert popup.is_open is True
+
+        await pilot.press("j", "s", "o", "n", "tab")
+        await pilot.pause()
+        assert header_input.value == "Content-Type: application/json"
+
+        await pilot.press("enter")
+        await pilot.pause()
+        assert header_input.value == ""
+        assert app.query_one(Composer).current_payload()[2]["Content-Type"] == "application/json"
+
+
+async def test_tui_file_picker_attaches_multipart_file(tmp_path: Path) -> None:
+    sample = tmp_path / "notes.txt"
+    sample.write_text("hello multipart", encoding="utf-8")
+
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test() as pilot:
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert isinstance(app.screen, FilePickerModal)
+
+        app.screen.query_one("#file-path-input", Input).value = str(sample)
+        await pilot.click("#file-confirm-btn")
+        await pilot.pause()
+
+        _method, _url, _hdrs, body = app.query_one(Composer).current_payload()
+        assert body.mode == BodyMode.MULTIPART
+        assert len(body.parts) == 1
+        assert body.parts[0].filename == "notes.txt"
+
+
+async def test_tui_binary_response_save_and_discard(tmp_path: Path) -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test() as pilot:
+        # First download -> Save to disk
+        app.query_one("#url-input", Input).value = "/report.pdf"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        resp_id = app.messages[1].id
+        assert resp_id in app.pending_downloads
+
+        await pilot.click(f"#save-{resp_id}")
+        await pilot.pause()
+        assert isinstance(app.screen, FilePickerModal)
+
+        save_dest = tmp_path / "saved-report.pdf"
+        app.screen.query_one("#file-path-input", Input).value = str(save_dest)
+        await pilot.click("#file-confirm-btn")
+        await pilot.pause()
+
+        assert save_dest.read_bytes() == b"%PDF-1.4\nhello"
+        assert resp_id not in app.pending_downloads
+        resp_msg = app.messages[1]
+        assert isinstance(resp_msg, ResponseMessage)
+        assert resp_msg.file_info is not None
+        assert resp_msg.file_info.status == "saved"
+
+        # Second download -> Discard
+        app.query_one("#url-input", Input).value = "/report.pdf"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        resp_id_2 = app.messages[3].id
+        assert resp_id_2 in app.pending_downloads
+        await pilot.click(f"#discard-{resp_id_2}")
+        await pilot.pause()
+
+        assert resp_id_2 not in app.pending_downloads
+        resp_msg_2 = app.messages[3]
+        assert isinstance(resp_msg_2, ResponseMessage)
+        assert resp_msg_2.file_info is not None
+        assert resp_msg_2.file_info.status == "discarded"
+
+
+async def test_tui_inspect_duplicate_and_diff_bubbles() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test() as pilot:
+        composer = app.query_one(Composer)
+        composer.add_header_from_line("Authorization: Bearer secret-123")
+        app.query_one("#url-input", Input).value = "/v1"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        app.query_one("#url-input", Input).value = "/v2"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        req_bubble = list(app.query(RequestBubble))[0]
+        req_bubble.focus()
+        await pilot.pause()
+
+        # Inspect modal -> masked by default, toggle unmasks
+        await pilot.press("i")
+        await pilot.pause()
+        assert isinstance(app.screen, InspectModal)
+        raw_masked = str(app.screen.query_one("#inspect-raw-text", Static).render())
+        assert "secret-123" not in raw_masked
+        assert "Bearer ••••••••" in raw_masked
+
+        app.screen.query_one("#inspect-mask-cb", Checkbox).value = False
+        await pilot.pause()
+        raw_unmasked = str(app.screen.query_one("#inspect-raw-text", Static).render())
+        assert "secret-123" in raw_unmasked
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # Duplicate request to composer
+        req_bubble.focus()
+        await pilot.press("r")
+        await pilot.pause()
+        assert app.query_one("#url-input", Input).value == "https://api.example.com/v1"
+
+        # Diff two responses
+        resp_bubble = list(app.query(ResponseBubble))[0]
+        resp_bubble.focus()
+        await pilot.press("v")
+        await pilot.pause()
+        assert isinstance(app.screen, DiffModal)
+        diff_text = str(app.screen.query_one("#diff-output", Static).render())
+        assert "v2" in diff_text
+        await pilot.press("escape")

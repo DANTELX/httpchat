@@ -304,6 +304,7 @@ ModalScreen {
     max-width: 92%;
     height: auto;
     max-height: 88%;
+    overflow-y: auto;
     background: $surface;
     border: thick $primary;
     padding: 1 2;
@@ -328,7 +329,7 @@ ModalScreen {
 }
 
 #file-tree {
-    height: 14;
+    height: 10;
     border: round $primary-darken-2;
     margin-bottom: 1;
 }
