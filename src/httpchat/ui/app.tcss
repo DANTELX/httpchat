@@ -1,0 +1,257 @@
+/* Stylesheet for httpchat conversational HTTP TUI */
+
+Screen {
+    background: $background;
+    layout: vertical;
+}
+
+StatusBar {
+    dock: top;
+    height: 1;
+    background: $panel;
+    color: $text;
+    padding: 0 1;
+}
+
+#chat-viewport {
+    height: 1fr;
+    padding: 1 2;
+    overflow-y: auto;
+}
+
+#empty-state {
+    width: 100%;
+    height: auto;
+    padding: 2 3;
+    margin: 2 4;
+    border: round $panel-lighten-2;
+    color: $text-muted;
+    text-align: center;
+}
+
+/* Chat bubbles */
+.bubble-row {
+    width: 100%;
+    height: auto;
+    margin-bottom: 1;
+}
+
+.bubble-row-request {
+    align-horizontal: right;
+}
+
+.bubble-row-response {
+    align-horizontal: left;
+}
+
+MessageBubble {
+    width: 82%;
+    height: auto;
+    padding: 0 1;
+    background: $surface;
+    border: round $primary-darken-1;
+}
+
+MessageBubble:focus {
+    border: heavy $accent;
+    background: $surface-lighten-1;
+}
+
+RequestBubble {
+    border: round $primary;
+    background: $primary-background;
+}
+
+ResponseBubble.status-2xx {
+    border: round $success;
+}
+
+ResponseBubble.status-3xx {
+    border: round $primary-lighten-1;
+}
+
+ResponseBubble.status-4xx {
+    border: round $warning;
+}
+
+ResponseBubble.status-5xx {
+    border: round $error;
+}
+
+ResponseBubble.status-err {
+    border: round $error;
+}
+
+.bubble-header {
+    width: 100%;
+    height: auto;
+    color: $text;
+    text-style: bold;
+    padding-bottom: 0;
+}
+
+.bubble-meta {
+    width: 100%;
+    height: auto;
+    color: $text-muted;
+}
+
+.bubble-headers {
+    width: 100%;
+    height: auto;
+    color: $text-muted;
+    margin-top: 0;
+}
+
+.bubble-body {
+    width: 100%;
+    height: auto;
+    margin-top: 1;
+    color: $text;
+}
+
+.bubble-toggle {
+    width: auto;
+    height: 1;
+    margin-top: 0;
+    color: $accent;
+    text-style: bold;
+}
+
+/* Composer dock */
+Composer {
+    dock: bottom;
+    height: auto;
+    max-height: 22;
+    background: $panel;
+    border-top: solid $primary-darken-1;
+    padding: 0 1;
+}
+
+#composer-top-row {
+    width: 100%;
+    height: 3;
+    align-vertical: middle;
+}
+
+#method-select {
+    width: 14;
+    margin-right: 1;
+}
+
+#url-input {
+    width: 1fr;
+    margin-right: 1;
+}
+
+#send-btn {
+    width: auto;
+    min-width: 16;
+    margin-right: 1;
+}
+
+#preview-btn {
+    width: auto;
+    min-width: 13;
+}
+
+#composer-main-split {
+    width: 100%;
+    height: auto;
+    max-height: 15;
+}
+
+#composer-fields {
+    width: 1fr;
+    height: auto;
+}
+
+#headers-row {
+    width: 100%;
+    height: 3;
+    align-vertical: middle;
+}
+
+#header-input {
+    width: 1fr;
+    margin-right: 1;
+}
+
+#add-header-btn {
+    width: auto;
+    min-width: 8;
+}
+
+#headers-summary {
+    width: 100%;
+    height: auto;
+    max-height: 3;
+    color: $text-muted;
+    padding: 0 1;
+}
+
+#body-controls-row {
+    width: 100%;
+    height: 3;
+    align-vertical: middle;
+}
+
+#body-mode-select {
+    width: 20;
+    margin-right: 1;
+}
+
+#body-info-label {
+    width: 1fr;
+    color: $text-muted;
+}
+
+#body-area {
+    width: 100%;
+    height: 6;
+    margin-top: 0;
+}
+
+#raw-preview-pane {
+    width: 45%;
+    height: 13;
+    border-left: solid $primary-darken-2;
+    padding: 0 1;
+    margin-left: 1;
+    overflow-y: auto;
+    display: none;
+}
+
+#raw-preview-pane.visible {
+    display: block;
+}
+
+#raw-preview-title {
+    color: $accent;
+    text-style: bold;
+}
+
+#raw-preview-text {
+    width: 100%;
+    height: auto;
+    color: $text;
+}
+
+#validation-bar {
+    width: 100%;
+    height: 1;
+    padding: 0 1;
+}
+
+.val-ok {
+    color: $success;
+}
+
+.val-warn {
+    color: $warning;
+}
+
+.val-err {
+    color: $error;
+    text-style: bold;
+}

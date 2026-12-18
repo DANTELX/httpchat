@@ -1,0 +1,139 @@
+"""Main Textual application for httpchat."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import httpx
+from textual import on, work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.widgets import Footer
+
+from httpchat.http_engine.client import HttpClient
+from httpchat.models import RequestBody, RequestMessage, ResponseMessage, SessionState
+from httpchat.ui.widgets.chat_viewport import ChatViewport
+from httpchat.ui.widgets.composer import Composer
+from httpchat.ui.widgets.status_bar import StatusBar
+
+
+def _default_session_id() -> str:
+    return datetime.now().strftime("%Y-%m-%d-session")
+
+
+class HttpChatApp(App[None]):
+    """Conversational CLI HTTP client powered by Textual and httpx."""
+
+    TITLE = "httpchat"
+    CSS_PATH = "app.tcss"
+
+    BINDINGS = [
+        Binding("ctrl+enter", "send_request", "Send", priority=True),
+        Binding("ctrl+p", "toggle_preview", "Raw Preview", priority=True),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
+    ]
+
+    def __init__(
+        self,
+        base_url: str = "",
+        session_id: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        super().__init__()
+        self.base_url = base_url.strip()
+        self.session_id = session_id or _default_session_id()
+        self.state = SessionState()
+        self.http_client = HttpClient(transport=transport)
+        self.messages: list[RequestMessage | ResponseMessage] = []
+        self._msg_seq = 0
+
+    def compose(self) -> ComposeResult:
+        yield StatusBar(
+            session_id=self.session_id,
+            base_url=self.base_url,
+            recording=True,
+            cookie_count=len(self.state.cookies),
+            header_count=len(self.state.persistent_headers),
+            var_count=len(self.state.variables),
+        )
+        yield ChatViewport()
+        yield Composer(base_url=self.base_url, variables=self.state.variables)
+        yield Footer()
+
+    async def on_unmount(self) -> None:
+        await self.http_client.aclose()
+
+    def _next_msg_id(self) -> str:
+        self._msg_seq += 1
+        return f"msg_{self._msg_seq:02d}"
+
+    def _sync_status_bar(self, in_flight: bool | None = None) -> None:
+        bar = self.query_one(StatusBar)
+        bar.update_status(
+            session_id=self.session_id,
+            base_url=self.base_url,
+            cookie_count=len([c for c in self.state.cookies if c.enabled]),
+            header_count=len([h for h in self.state.persistent_headers.values() if h.enabled]),
+            var_count=len(self.state.variables),
+            in_flight=in_flight,
+        )
+
+    def action_send_request(self) -> None:
+        """Validate and trigger sending the request currently in the composer."""
+        self.query_one(Composer).trigger_send()
+
+    def action_toggle_preview(self) -> None:
+        """Toggle the live raw HTTP preview pane."""
+        self.query_one(Composer).toggle_preview()
+
+    @on(Composer.SendRequested)
+    def _on_send_requested(self, event: Composer.SendRequested) -> None:
+        self._execute_http_exchange(
+            method=event.method,
+            url=event.url,
+            headers=event.headers,
+            body=event.body,
+        )
+
+    @work(exclusive=False)
+    async def _execute_http_exchange(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        body: RequestBody,
+    ) -> None:
+        req_id = self._next_msg_id()
+        resp_id = self._next_msg_id()
+        viewport = self.query_one(ChatViewport)
+        self._sync_status_bar(in_flight=True)
+
+        try:
+            req_msg, resp_msg, _pending = await self.http_client.send(
+                method=method,
+                url=url,
+                headers=headers,
+                body=body,
+                base_url=self.base_url,
+                state=self.state,
+                req_id=req_id,
+                resp_id=resp_id,
+            )
+            self.messages.extend([req_msg, resp_msg])
+            viewport.add_message(req_msg)
+            viewport.add_message(resp_msg)
+        except Exception as exc:
+            err_msg = ResponseMessage(
+                id=resp_id,
+                reply_to=req_id,
+                status_code=0,
+                reason="Request Failed",
+                latency_ms=0,
+                body=str(exc),
+                raw_http=f"ERROR: {exc}",
+            )
+            self.messages.append(err_msg)
+            viewport.add_message(err_msg)
+            self.notify(str(exc), title="HTTP Error", severity="error")
+        finally:
+            self._sync_status_bar(in_flight=False)
