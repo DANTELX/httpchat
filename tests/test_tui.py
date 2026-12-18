@@ -3,12 +3,16 @@
 from pathlib import Path
 
 import httpx
-from textual.widgets import Checkbox, Input, Select, Static, TextArea
+from textual.widgets import Checkbox, Input, OptionList, Select, Static, TabbedContent, TextArea
 
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
+from httpchat.session.storage import SessionStorage
 from httpchat.ui.app import HttpChatApp
+from httpchat.ui.modals.export_modal import ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
 from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
+from httpchat.ui.modals.search_modal import SearchModal
+from httpchat.ui.modals.state_drawer import StateDrawerModal
 from httpchat.ui.widgets.autocomplete_popup import AutocompletePopup
 from httpchat.ui.widgets.bubble import RequestBubble, ResponseBubble
 from httpchat.ui.widgets.composer import Composer
@@ -16,6 +20,12 @@ from httpchat.ui.widgets.composer import Composer
 
 def _mock_transport() -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/login":
+            return httpx.Response(
+                200,
+                headers={"Set-Cookie": "sid=demo_sid; HttpOnly"},
+                json={"token": "jwt_demo_token"},
+            )
         if request.url.path == "/long":
             lines = {f"key_{i}": f"value_{i}" for i in range(40)}
             return httpx.Response(200, json=lines)
@@ -251,3 +261,94 @@ async def test_tui_inspect_duplicate_and_diff_bubbles() -> None:
         diff_text = str(app.screen.query_one("#diff-output", Static).render())
         assert "v2" in diff_text
         await pilot.press("escape")
+
+
+async def test_tui_carryover_pin_and_state_drawer_snapshots(tmp_path: Path) -> None:
+    storage = SessionStorage(config_dir=tmp_path)
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="phase3-state",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        app.query_one("#url-input", Input).value = "/login"
+        app.query_one("#method-select", Select).value = "POST"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        resp_id = app.messages[1].id
+        await pilot.click(f"#pin-{resp_id}")
+        await pilot.pause()
+
+        assert len(app.state.cookies) == 1
+        assert app.state.cookies[0].name == "sid"
+        assert app.state.persistent_headers["Authorization"].value == "Bearer jwt_demo_token"
+
+        # Open StateDrawerModal (Ctrl+S), toggle cookie, and save snapshot
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert isinstance(app.screen, StateDrawerModal)
+
+        await pilot.click("#cookie-toggle-btn")
+        await pilot.pause()
+        assert app.state.cookies[0].enabled is False
+
+        # Switch to Snapshots tab and save snapshot
+        snapshots_tab = app.screen.query_one(TabbedContent).get_tab("tab-snapshots")
+        await pilot.click(snapshots_tab)
+        await pilot.pause(0.25)
+
+        app.screen.query_one("#snap-name", Input).value = "login_snap"
+        await pilot.click("#snap-save-btn")
+        await pilot.pause(0.1)
+        assert "login_snap" in storage.list_snapshots()
+
+        await pilot.click("#state-close-btn")
+        await pilot.pause()
+
+        # Verify JSONL transcript persisted on disk
+        loaded = storage.load_session("phase3-state")
+        assert len(loaded.messages) == 2
+        assert loaded.state.persistent_headers["Authorization"].value == "Bearer jwt_demo_token"
+
+
+async def test_tui_search_and_export_modals(tmp_path: Path) -> None:
+    storage = SessionStorage(config_dir=tmp_path)
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="phase3-search",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        app.query_one("#url-input", Input).value = "/login"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+        app.query_one("#url-input", Input).value = "/v2"
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        # Ctrl+F search for jwt_demo_token and jump to matched bubble
+        await pilot.press("ctrl+f")
+        await pilot.pause()
+        assert isinstance(app.screen, SearchModal)
+        app.screen.query_one("#search-query-input", Input).value = "jwt_demo_token"
+        await pilot.pause()
+        assert app.screen.query_one("#search-results", OptionList).option_count == 1
+        await pilot.click("#search-jump-btn")
+        await pilot.pause()
+
+        # Ctrl+E export masked Markdown report to tmp_path
+        export_dest = tmp_path / "session.md"
+        await pilot.press("ctrl+e")
+        await pilot.pause()
+        assert isinstance(app.screen, ExportModal)
+        app.screen.query_one("#export-path-input", Input).value = str(export_dest)
+        await pilot.click("#export-exec-btn")
+        await pilot.pause()
+
+        assert export_dest.exists()
+        text = export_dest.read_text(encoding="utf-8")
+        assert "phase3-search" in text
+        assert "demo_sid" not in text
