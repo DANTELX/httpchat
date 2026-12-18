@@ -23,5 +23,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the httpchat CLI."""
     parser = build_parser()
-    parser.parse_args(argv)
+    args = parser.parse_args(argv)
+
+    from httpchat.ui.app import HttpChatApp
+
+    app = HttpChatApp(base_url=args.base_url, session_id=args.session)
+    app.run()
     return 0
