@@ -12,9 +12,11 @@ from textual.binding import Binding
 from textual.widgets import Footer
 
 from httpchat.http_engine.client import HttpClient
+from httpchat.http_engine.curl_export import to_curl
 from httpchat.models import RequestBody, RequestMessage, ResponseMessage, SessionState
 from httpchat.ui.modals.file_picker import FilePickerModal
-from httpchat.ui.widgets.bubble import ResponseBubble
+from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
+from httpchat.ui.widgets.bubble import MessageBubble, ResponseBubble
 from httpchat.ui.widgets.chat_viewport import ChatViewport
 from httpchat.ui.widgets.composer import Composer
 from httpchat.ui.widgets.status_bar import StatusBar
@@ -34,6 +36,10 @@ class HttpChatApp(App[None]):
         Binding("ctrl+enter", "send_request", "Send", priority=True),
         Binding("ctrl+p", "toggle_preview", "Raw Preview", priority=True),
         Binding("ctrl+o", "pick_file", "Attach File", priority=True),
+        Binding("i", "inspect_bubble", "Inspect", show=True),
+        Binding("c", "copy_bubble_curl", "Copy curl", show=True),
+        Binding("r", "duplicate_bubble", "Duplicate", show=True),
+        Binding("v", "diff_bubble", "Diff", show=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
@@ -135,6 +141,63 @@ class HttpChatApp(App[None]):
             resp.file_info.status = "discarded"
             bubble.refresh_file_card()
             self.notify(f"Discarded {resp.file_info.filename}", title="Payload Discarded")
+
+    def _selected_bubble_message(self) -> RequestMessage | ResponseMessage | None:
+        focused = self.focused
+        if isinstance(focused, MessageBubble):
+            return focused.message
+        return None
+
+    def _find_related_request(
+        self, message: RequestMessage | ResponseMessage
+    ) -> RequestMessage | None:
+        if isinstance(message, RequestMessage):
+            return message
+        for msg in self.messages:
+            if isinstance(msg, RequestMessage) and msg.id == message.reply_to:
+                return msg
+        return None
+
+    def action_inspect_bubble(self) -> None:
+        """Open raw wire format and curl inspection modal for the focused bubble."""
+        msg = self._selected_bubble_message()
+        if msg is None:
+            return
+        self.push_screen(InspectModal(msg, related_request=self._find_related_request(msg)))
+
+    def action_copy_bubble_curl(self) -> None:
+        """Copy the focused bubble's request as a curl command."""
+        msg = self._selected_bubble_message()
+        if msg is None:
+            return
+        req = self._find_related_request(msg)
+        if req is None:
+            self.notify("No associated request to export as curl", severity="warning")
+            return
+        self.copy_to_clipboard(to_curl(req, mask_secrets=True))
+        self.notify(f"Copied {req.id} as curl (secrets masked)", title="Copied")
+
+    def action_duplicate_bubble(self) -> None:
+        """Load the focused bubble's request back into the composer."""
+        msg = self._selected_bubble_message()
+        if msg is None:
+            return
+        req = self._find_related_request(msg)
+        if req is None:
+            self.notify("No associated request to duplicate", severity="warning")
+            return
+        self.query_one(Composer).load_request(req)
+        self.notify(f"Loaded {req.method} {req.url} into composer", title="Duplicated")
+
+    def action_diff_bubble(self) -> None:
+        """Open the diff modal comparing the focused bubble with another bubble."""
+        msg = self._selected_bubble_message()
+        if msg is None:
+            return
+        if len(self.messages) < 2:
+            self.notify("Send at least two messages to diff", severity="warning")
+            return
+        self.push_screen(DiffModal(msg, self.messages))
 
     @on(Composer.PickFileRequested)
     def _on_pick_file_requested(self) -> None:

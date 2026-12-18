@@ -337,3 +337,14 @@ ModalScreen {
     height: 1;
     margin-top: 0;
 }
+
+.modal-wide {
+    width: 96;
+}
+
+.inspect-scroll {
+    height: 18;
+    border: round $primary-darken-2;
+    padding: 0 1;
+    margin-top: 1;
+}
