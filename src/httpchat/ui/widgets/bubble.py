@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from rich.markup import escape
-from textual import events
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
-from textual.widgets import Static
+from textual.containers import Horizontal, Vertical
+from textual.message import Message
+from textual.widgets import Button, Static
 
 from httpchat.http_engine.raw_http import format_bytes
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
@@ -182,6 +183,26 @@ class RequestBubble(MessageBubble):
 class ResponseBubble(MessageBubble):
     """Left-aligned incoming HTTP response bubble."""
 
+    class SaveRequested(Message):
+        """Emitted when the user chooses to save a binary response payload."""
+
+        def __init__(self, bubble: ResponseBubble) -> None:
+            super().__init__()
+            self.bubble = bubble
+
+    class DiscardRequested(Message):
+        """Emitted when the user chooses to discard a binary response payload."""
+
+        def __init__(self, bubble: ResponseBubble) -> None:
+            super().__init__()
+            self.bubble = bubble
+
+    BINDINGS = [
+        *MessageBubble.BINDINGS,
+        Binding("s", "save_file", "Save File", show=False),
+        Binding("d", "discard_file", "Discard File", show=False),
+    ]
+
     def __init__(self, message: ResponseMessage) -> None:
         super().__init__(message)
         self.resp = message
@@ -213,10 +234,33 @@ class ResponseBubble(MessageBubble):
         yield Static("", classes="bubble-header", id=f"hdr-{self.resp.id}")
         yield Static("", classes="bubble-headers", id=f"hdrs-{self.resp.id}", markup=False)
         yield Static("", classes="bubble-body", id=f"body-{self.resp.id}", markup=False)
+        if self.resp.file_info is not None:
+            with Horizontal(classes="file-card-actions", id=f"fcard-{self.resp.id}"):
+                yield Button("[s] Save to disk...", id=f"save-{self.resp.id}", variant="primary")
+                yield Button("[d] Discard payload", id=f"discard-{self.resp.id}", variant="warning")
         yield Static("", classes="bubble-toggle", id=f"tog-{self.resp.id}", markup=False)
 
     def on_mount(self) -> None:
         self._sync_content()
+
+    def refresh_file_card(self) -> None:
+        """Re-render the file card after Save or Discard updates file_info."""
+        self._sync_content()
+
+    def action_save_file(self) -> None:
+        if self.resp.file_info is not None and self.resp.file_info.status == "pending":
+            self.post_message(self.SaveRequested(self))
+
+    def action_discard_file(self) -> None:
+        if self.resp.file_info is not None and self.resp.file_info.status == "pending":
+            self.post_message(self.DiscardRequested(self))
+
+    @on(Button.Pressed)
+    def _on_file_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == f"save-{self.resp.id}":
+            self.action_save_file()
+        elif event.button.id == f"discard-{self.resp.id}":
+            self.action_discard_file()
 
     def _sync_content(self) -> None:
         hdr_widget = self.query_one(f"#hdr-{self.resp.id}", Static)
@@ -238,11 +282,19 @@ class ResponseBubble(MessageBubble):
 
         if self.resp.file_info is not None:
             fi = self.resp.file_info
+            status_detail = (
+                f"Saved to {fi.saved_path}"
+                if fi.status == "saved" and fi.saved_path
+                else fi.status.capitalize()
+            )
             body_widget.update(
-                f"[File: {fi.filename} | {fi.content_type} | {format_bytes(fi.size_bytes)}] "
-                f"({fi.status})"
+                f"[File: {fi.filename} | {fi.content_type} | {format_bytes(fi.size_bytes)}]\n"
+                f"Status: {status_detail}"
             )
             body_widget.display = True
+            actions = self.query_one(f"#fcard-{self.resp.id}", Horizontal)
+            is_pending = fi.status == "pending"
+            actions.display = is_pending
             self._is_collapsible = hidden_hdrs > 0
             tog_widget.display = False
             return

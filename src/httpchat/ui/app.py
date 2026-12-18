@@ -14,6 +14,7 @@ from textual.widgets import Footer
 from httpchat.http_engine.client import HttpClient
 from httpchat.models import RequestBody, RequestMessage, ResponseMessage, SessionState
 from httpchat.ui.modals.file_picker import FilePickerModal
+from httpchat.ui.widgets.bubble import ResponseBubble
 from httpchat.ui.widgets.chat_viewport import ChatViewport
 from httpchat.ui.widgets.composer import Composer
 from httpchat.ui.widgets.status_bar import StatusBar
@@ -48,6 +49,7 @@ class HttpChatApp(App[None]):
         self.state = SessionState()
         self.http_client = HttpClient(transport=transport)
         self.messages: list[RequestMessage | ResponseMessage] = []
+        self.pending_downloads: dict[str, bytes] = {}
         self._msg_seq = 0
 
     def compose(self) -> ComposeResult:
@@ -98,6 +100,42 @@ class HttpChatApp(App[None]):
 
         self.push_screen(FilePickerModal(mode="open"), callback=_handle_pick)
 
+    @on(ResponseBubble.SaveRequested)
+    def _on_save_requested(self, event: ResponseBubble.SaveRequested) -> None:
+        bubble = event.bubble
+        resp = bubble.resp
+        if resp.file_info is None or resp.id not in self.pending_downloads:
+            return
+
+        def _handle_save(dest: Path | None) -> None:
+            if dest is None:
+                return
+            payload = self.pending_downloads.pop(resp.id, None)
+            if payload is None:
+                return
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(payload)
+            assert resp.file_info is not None
+            resp.file_info.status = "saved"
+            resp.file_info.saved_path = str(dest)
+            bubble.refresh_file_card()
+            self.notify(f"Saved file to {dest}", title="File Saved")
+
+        self.push_screen(
+            FilePickerModal(mode="save", default_filename=resp.file_info.filename),
+            callback=_handle_save,
+        )
+
+    @on(ResponseBubble.DiscardRequested)
+    def _on_discard_requested(self, event: ResponseBubble.DiscardRequested) -> None:
+        bubble = event.bubble
+        resp = bubble.resp
+        self.pending_downloads.pop(resp.id, None)
+        if resp.file_info is not None:
+            resp.file_info.status = "discarded"
+            bubble.refresh_file_card()
+            self.notify(f"Discarded {resp.file_info.filename}", title="Payload Discarded")
+
     @on(Composer.PickFileRequested)
     def _on_pick_file_requested(self) -> None:
         self.action_pick_file()
@@ -125,7 +163,7 @@ class HttpChatApp(App[None]):
         self._sync_status_bar(in_flight=True)
 
         try:
-            req_msg, resp_msg, _pending = await self.http_client.send(
+            req_msg, resp_msg, pending = await self.http_client.send(
                 method=method,
                 url=url,
                 headers=headers,
@@ -135,6 +173,8 @@ class HttpChatApp(App[None]):
                 req_id=req_id,
                 resp_id=resp_id,
             )
+            if pending is not None:
+                self.pending_downloads[resp_msg.id] = pending
             self.messages.extend([req_msg, resp_msg])
             viewport.add_message(req_msg)
             viewport.add_message(resp_msg)

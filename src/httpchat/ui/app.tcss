@@ -118,6 +118,17 @@ ResponseBubble.status-err {
     text-style: bold;
 }
 
+.file-card-actions {
+    width: 100%;
+    height: 3;
+    margin-top: 1;
+    align-vertical: middle;
+}
+
+.file-card-actions Button {
+    margin-right: 1;
+}
+
 /* Composer dock */
 Composer {
     dock: bottom;
