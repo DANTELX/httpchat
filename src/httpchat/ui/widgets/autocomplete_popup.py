@@ -1,8 +1,8 @@
-"""Keyboard-driven fuzzy autocomplete dropdown for HTTP headers and values."""
+"""Keyboard-driven fuzzy autocomplete list for the command prompt."""
 
 from __future__ import annotations
 
-from typing import Literal
+from collections.abc import Sequence
 
 from rich.markup import escape
 from textual import events
@@ -10,112 +10,93 @@ from textual.containers import Vertical
 from textual.message import Message
 from textual.widgets import Static
 
-from httpchat.autocomplete import FuzzyMatch, suggest_header_names, suggest_header_values
+from httpchat.commands import PromptSuggestion, RequestDraft, suggest_prompt_completions
 
 
 class _SuggestionRow(Static):
-    """Single clickable row in the autocomplete popup."""
+    """Single clickable row in the autocomplete list."""
 
     def __init__(self, index: int, text: str) -> None:
         super().__init__(text, classes="ac-row", markup=True)
         self.index = index
 
 
-class AutocompletePopup(Vertical):
-    """Floating suggestion list for header names and context-aware header values."""
+class PromptAutocompletePopup(Vertical):
+    """Inline suggestion list for slash commands, headers, paths, and URLs."""
 
-    class SuggestionAccepted(Message):
-        """Emitted when a suggestion is selected via keyboard or click."""
+    class PromptSuggestionAccepted(Message):
+        """Emitted when a prompt suggestion is accepted via keyboard or click."""
 
-        def __init__(
-            self,
-            mode: Literal["name", "value"],
-            header_name: str,
-            value: str,
-        ) -> None:
+        def __init__(self, suggestion: PromptSuggestion) -> None:
             super().__init__()
-            self.mode = mode
-            self.header_name = header_name
-            self.value = value
+            self.suggestion = suggestion
 
     def __init__(self) -> None:
-        super().__init__(id="autocomplete-popup")
-        self._matches: list[FuzzyMatch] = []
+        super().__init__(id="prompt-autocomplete")
+        self._suggestions: list[PromptSuggestion] = []
         self._selected_idx = 0
-        self._mode: Literal["name", "value"] = "name"
-        self._header_name = ""
 
     def on_mount(self) -> None:
         self.display = False
 
     @property
     def is_open(self) -> bool:
-        return bool(self.display and self._matches)
+        return bool(self.display and self._suggestions)
 
     @property
-    def matches(self) -> list[FuzzyMatch]:
-        return list(self._matches)
+    def suggestions(self) -> list[PromptSuggestion]:
+        return list(self._suggestions)
 
-    @property
-    def selected_index(self) -> int:
-        return self._selected_idx
-
-    def update_for_input(self, raw_text: str) -> None:
-        """Compute and display matches for the current #header-input value."""
-        if ":" in raw_text:
-            hname, val_part = raw_text.split(":", 1)
-            self._mode = "value"
-            self._header_name = hname.strip()
-            self._matches = suggest_header_values(self._header_name, val_part.lstrip(), limit=6)
-        elif raw_text.strip():
-            self._mode = "name"
-            self._header_name = ""
-            self._matches = suggest_header_names(raw_text.strip(), limit=6)
-        else:
-            self._matches = []
-
+    def update_for_prompt(
+        self,
+        raw_text: str,
+        draft: RequestDraft,
+        recent_urls: Sequence[str] | None = None,
+    ) -> None:
+        """Compute and render suggestions for the current command prompt text."""
+        self._suggestions = suggest_prompt_completions(
+            raw_text,
+            draft,
+            limit=8,
+            recent_urls=recent_urls,
+        )
         self._selected_idx = 0
         self._render_rows()
 
     def move_selection(self, delta: int) -> None:
-        """Move highlighted suggestion up or down."""
-        if not self._matches:
+        if not self._suggestions:
             return
-        self._selected_idx = (self._selected_idx + delta) % len(self._matches)
+        self._selected_idx = (self._selected_idx + delta) % len(self._suggestions)
         self._render_rows()
 
-    def accept_current(self) -> bool:
-        """Emit SuggestionAccepted for the highlighted match."""
+    def accept_current(self) -> PromptSuggestion | None:
         if not self.is_open:
-            return False
-        match = self._matches[self._selected_idx]
-        self.post_message(
-            self.SuggestionAccepted(
-                mode=self._mode,
-                header_name=self._header_name,
-                value=match.text,
-            )
-        )
+            return None
+        chosen = self._suggestions[self._selected_idx]
+        self.post_message(self.PromptSuggestionAccepted(chosen))
         self.dismiss()
-        return True
+        return chosen
 
     def dismiss(self) -> None:
-        """Hide the autocomplete dropdown."""
-        self._matches = []
+        self._suggestions = []
         self.display = False
 
     def _render_rows(self) -> None:
         for child in list(self.children):
             child.remove()
 
-        if not self._matches:
+        if not self._suggestions:
             self.display = False
             return
 
         self.display = True
-        for idx, match in enumerate(self._matches):
+        col_width = max(len(item.display) for item in self._suggestions) + 4
+        col_width = max(24, min(col_width, 38))
+        for idx, item in enumerate(self._suggestions):
             prefix = "▸ " if idx == self._selected_idx else "  "
-            label = f"[bold]{escape(prefix + match.text)}[/]  [dim]{escape(match.description)}[/]"
+            left = f"{prefix}{item.display}"
+            padded = f"{left:<{col_width}}"
+            label = f"[bold #e6edf3]{escape(padded)}[/]  [#9ca3af]{escape(item.description)}[/]"
             row = _SuggestionRow(idx, label)
             if idx == self._selected_idx:
                 row.add_class("ac-selected")

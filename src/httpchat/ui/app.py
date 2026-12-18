@@ -6,12 +6,14 @@ import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import httpx
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.widgets import Footer
+from textual.screen import ModalScreen
+from textual.widgets import Input
 
 from httpchat.http_engine.client import HttpClient
 from httpchat.http_engine.curl_export import to_curl
@@ -31,15 +33,17 @@ from httpchat.session.exporter import (
 from httpchat.session.search import SearchHit
 from httpchat.session.state import SessionStateManager, apply_carryover, detect_carryover
 from httpchat.session.storage import SessionStorage
+from httpchat.ui.modals.body_editor import BodyEditorModal
 from httpchat.ui.modals.export_modal import ExportAction, ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
+from httpchat.ui.modals.help_modal import HelpModal
 from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
 from httpchat.ui.modals.search_modal import SearchModal
 from httpchat.ui.modals.state_drawer import StateDrawerModal
 from httpchat.ui.widgets.bubble import MessageBubble, ResponseBubble
 from httpchat.ui.widgets.chat_viewport import ChatViewport
 from httpchat.ui.widgets.composer import Composer
-from httpchat.ui.widgets.status_bar import StatusBar
+from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
 
 def _default_session_id() -> str:
@@ -54,7 +58,7 @@ class HttpChatApp(App[None]):
 
     BINDINGS = [
         Binding("ctrl+enter", "send_request", "Send", priority=True),
-        Binding("ctrl+p", "toggle_preview", "Raw", priority=True),
+        Binding("ctrl+p", "toggle_preview", "Raw/curl", priority=True),
         Binding("ctrl+s", "open_state_drawer", "State", priority=True),
         Binding("ctrl+f", "open_search", "Search", priority=True),
         Binding("ctrl+e", "open_export", "Export", priority=True),
@@ -80,6 +84,7 @@ class HttpChatApp(App[None]):
         self.state_manager = SessionStateManager(self.state)
         self.storage = storage or self._create_default_storage()
         self.http_client = HttpClient(transport=transport)
+        self.autosave: bool = True
         self.messages: list[RequestMessage | ResponseMessage] = []
         self.pending_downloads: dict[str, bytes] = {}
         self._msg_seq = 0
@@ -92,18 +97,22 @@ class HttpChatApp(App[None]):
             fallback = Path(tempfile.gettempdir()) / f"httpchat-{os.getuid()}"
             return SessionStorage(config_dir=fallback)
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Disable app-level shortcuts while a ModalScreen is active (except quit)."""
+        return action == "quit" or not isinstance(self.screen, ModalScreen)
+
     def compose(self) -> ComposeResult:
         yield StatusBar(
             session_id=self.session_id,
             base_url=self.base_url,
-            recording=True,
+            autosave=self.autosave,
             cookie_count=len(self.state.cookies),
             header_count=len(self.state.persistent_headers),
             var_count=len(self.state.variables),
         )
         yield ChatViewport()
         yield Composer(base_url=self.base_url, variables=self.state.variables)
-        yield Footer()
+        yield KeyBar()
 
     def on_mount(self) -> None:
         path = self.storage.session_path(self.session_id)
@@ -111,10 +120,11 @@ class HttpChatApp(App[None]):
             try:
                 transcript = self.storage.load_session(self.session_id)
                 self._load_transcript_into_ui(transcript)
-                return
             except Exception:
-                pass
-        self.storage.start_session(self.current_transcript())
+                self.storage.start_session(self.current_transcript())
+        else:
+            self.storage.start_session(self.current_transcript())
+        self.query_one("#prompt-input", Input).focus()
 
     async def on_unmount(self) -> None:
         await self.http_client.aclose()
@@ -152,36 +162,69 @@ class HttpChatApp(App[None]):
         bar.update_status(
             session_id=self.session_id,
             base_url=self.base_url,
+            autosave=self.autosave,
             cookie_count=len([c for c in self.state.cookies if c.enabled]),
             header_count=len([h for h in self.state.persistent_headers.values() if h.enabled]),
             var_count=len(self.state.variables),
             in_flight=in_flight,
         )
 
+    def _recent_urls(self) -> list[str]:
+        return [m.url for m in self.messages if isinstance(m, RequestMessage)]
+
     def _on_state_updated(self, record: bool = True) -> None:
         self._sync_status_bar()
-        self.query_one(Composer).set_context(self.base_url, self.state.variables)
-        if record:
+        self.query_one(Composer).set_context(
+            self.base_url,
+            self.state.variables,
+            recent_urls=self._recent_urls(),
+        )
+        if record and self.autosave:
             self.storage.append_state(self.session_id, self.state)
+
+    def action_set_autosave(
+        self,
+        mode: Literal["toggle", "pause", "resume"] = "toggle",
+    ) -> None:
+        """Toggle, pause, or resume automatic JSONL session persistence."""
+        if mode == "pause":
+            self.autosave = False
+        elif mode == "resume":
+            self.autosave = True
+        else:
+            self.autosave = not self.autosave
+        self._sync_status_bar()
+        self.notify(
+            "Session auto-save enabled" if self.autosave else "Session auto-save paused",
+            title="Auto-Save",
+        )
 
     def action_send_request(self) -> None:
         """Validate and trigger sending the request currently in the composer."""
         self.query_one(Composer).trigger_send()
 
     def action_toggle_preview(self) -> None:
-        """Toggle the live raw HTTP preview pane."""
-        self.query_one(Composer).toggle_preview()
+        """Toggle the live draft strip between Raw HTTP/1.1 and curl."""
+        self.query_one(Composer).toggle_preview_format()
 
-    def action_pick_file(self) -> None:
+    def action_pick_file(self, file_mode: str | None = None) -> None:
         """Open the built-in file picker modal to attach a file to the composer."""
 
         def _handle_pick(path: Path | None) -> None:
             if path is not None:
-                self.query_one(Composer).attach_file(path)
+                mode_arg = (
+                    "binary"
+                    if file_mode == "binary"
+                    else ("multipart" if file_mode == "multipart" else None)
+                )
+                self.query_one(Composer).attach_file(path, file_mode=mode_arg)
 
         self.push_screen(FilePickerModal(mode="open"), callback=_handle_pick)
 
-    def action_open_state_drawer(self) -> None:
+    def action_open_state_drawer(
+        self,
+        initial_tab: Literal["cookies", "hdrs", "snapshots"] = "cookies",
+    ) -> None:
         """Open the Session State, Cookie Jar & Snapshots drawer (Ctrl+S)."""
 
         def _handle_close(dirty: bool | None) -> None:
@@ -189,7 +232,7 @@ class HttpChatApp(App[None]):
                 self._on_state_updated(record=True)
 
         self.push_screen(
-            StateDrawerModal(self.state_manager, self.storage),
+            StateDrawerModal(self.state_manager, self.storage, initial_tab=initial_tab),
             callback=_handle_close,
         )
 
@@ -214,7 +257,10 @@ class HttpChatApp(App[None]):
             callback=_handle_hit,
         )
 
-    def action_open_export(self) -> None:
+    def action_open_export(
+        self,
+        initial_mode: Literal["md", "http", "jsonl", "replay"] = "md",
+    ) -> None:
         """Open the Export & Session Replay modal (Ctrl+E)."""
 
         def _handle_action(action: ExportAction | None) -> None:
@@ -238,7 +284,7 @@ class HttpChatApp(App[None]):
             self.notify(f"Exported {action.format.upper()} to {out}", title="Export Complete")
 
         self.push_screen(
-            ExportModal(self.session_id, self.base_url),
+            ExportModal(self.session_id, self.base_url, initial_mode=initial_mode),
             callback=_handle_action,
         )
 
@@ -318,7 +364,8 @@ class HttpChatApp(App[None]):
             resp.file_info.status = "saved"
             resp.file_info.saved_path = str(dest)
             bubble.refresh_file_card()
-            self.storage.update_file_info(self.session_id, resp.id, resp.file_info)
+            if self.autosave:
+                self.storage.update_file_info(self.session_id, resp.id, resp.file_info)
             self.notify(f"Saved file to {dest}", title="File Saved")
 
         self.push_screen(
@@ -334,7 +381,8 @@ class HttpChatApp(App[None]):
         if resp.file_info is not None:
             resp.file_info.status = "discarded"
             bubble.refresh_file_card()
-            self.storage.update_file_info(self.session_id, resp.id, resp.file_info)
+            if self.autosave:
+                self.storage.update_file_info(self.session_id, resp.id, resp.file_info)
             self.notify(f"Discarded {resp.file_info.filename}", title="Payload Discarded")
 
     @on(ResponseBubble.PinCarryOverRequested)
@@ -347,9 +395,54 @@ class HttpChatApp(App[None]):
         self._on_state_updated(record=True)
         self.notify(f"Pinned: {', '.join(applied)}", title="Session State Updated")
 
-    @on(Composer.PickFileRequested)
-    def _on_pick_file_requested(self) -> None:
-        self.action_pick_file()
+    @on(Composer.CommandActionRequested)
+    def _on_command_action_requested(self, event: Composer.CommandActionRequested) -> None:
+        res = event.result
+        if res.kind == "open_state":
+            tab: Literal["cookies", "hdrs", "snapshots"] = (
+                "hdrs"
+                if res.subtarget == "hdrs"
+                else ("snapshots" if res.subtarget == "snapshots" else "cookies")
+            )
+            self.action_open_state_drawer(initial_tab=tab)
+        elif res.kind == "open_search":
+            self.action_open_search()
+        elif res.kind == "open_export":
+            mode: Literal["md", "http", "jsonl", "replay"] = (
+                "http"
+                if res.subtarget == "http"
+                else (
+                    "jsonl"
+                    if res.subtarget == "jsonl"
+                    else ("replay" if res.subtarget == "replay" else "md")
+                )
+            )
+            self.action_open_export(initial_mode=mode)
+        elif res.kind == "open_help":
+            self.push_screen(HelpModal(initial_tab=res.help_tab))
+        elif res.kind == "toggle_autosave":
+            mode_arg: Literal["toggle", "pause", "resume"] = (
+                "pause"
+                if res.subtarget == "pause"
+                else ("resume" if res.subtarget == "resume" else "toggle")
+            )
+            self.action_set_autosave(mode_arg)
+        elif res.kind == "open_file_picker":
+            self.action_pick_file(file_mode=res.file_mode)
+        elif res.kind == "open_body_editor":
+            composer = self.query_one(Composer)
+
+            def _handle_body(body: RequestBody | None) -> None:
+                if body is not None:
+                    composer.set_body(body)
+
+            self.push_screen(
+                BodyEditorModal(
+                    initial_body=composer.draft.body,
+                    initial_mode=res.initial_body_mode,
+                ),
+                callback=_handle_body,
+            )
 
     @on(Composer.SendRequested)
     def _on_send_requested(self, event: Composer.SendRequested) -> None:
@@ -387,8 +480,10 @@ class HttpChatApp(App[None]):
             if pending is not None:
                 self.pending_downloads[resp_msg.id] = pending
             self.messages.extend([req_msg, resp_msg])
-            self.storage.append_message(self.session_id, req_msg)
-            self.storage.append_message(self.session_id, resp_msg)
+            self.query_one(Composer).record_recent_url(req_msg.url)
+            if self.autosave:
+                self.storage.append_message(self.session_id, req_msg)
+                self.storage.append_message(self.session_id, resp_msg)
             carryover = detect_carryover(resp_msg, req_msg.url)
             viewport.add_message(req_msg)
             viewport.add_message(resp_msg, carryover=carryover)
@@ -403,7 +498,8 @@ class HttpChatApp(App[None]):
                 raw_http=f"ERROR: {exc}",
             )
             self.messages.append(err_msg)
-            self.storage.append_message(self.session_id, err_msg)
+            if self.autosave:
+                self.storage.append_message(self.session_id, err_msg)
             viewport.add_message(err_msg)
             self.notify(str(exc), title="HTTP Error", severity="error")
         finally:
@@ -418,8 +514,9 @@ class HttpChatApp(App[None]):
 
             async def _on_step(req: RequestMessage, resp: ResponseMessage) -> None:
                 self.messages.extend([req, resp])
-                self.storage.append_message(self.session_id, req)
-                self.storage.append_message(self.session_id, resp)
+                if self.autosave:
+                    self.storage.append_message(self.session_id, req)
+                    self.storage.append_message(self.session_id, resp)
                 viewport.add_message(req)
                 viewport.add_message(resp, carryover=detect_carryover(resp, req.url))
 

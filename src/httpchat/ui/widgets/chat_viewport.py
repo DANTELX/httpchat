@@ -20,10 +20,9 @@ class ChatViewport(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         banner = Static(
-            "[bold]Welcome to httpchat[/]\n"
-            "Compose an HTTP request below and press [bold cyan]Ctrl+Enter[/] "
-            "or click [bold]Send[/] to begin.\n"
-            "[dim]Ctrl+P: Live Raw Preview  |  Space/Enter on a bubble: Expand/Collapse[/]",
+            "[bold #58d1eb]httpchat[/]\n"
+            "[#9ca3af]Conversational CLI HTTP Client[/]\n\n"
+            "[#9ca3af]Type [bold #e6edf3]/help[/] for commands and shortcuts.[/]",
             id="empty-state",
         )
         self._empty_banner = banner
@@ -64,11 +63,3 @@ class ChatViewport(VerticalScroll):
             row.remove()
         if self._empty_banner is not None:
             self._empty_banner.display = True
-
-    @property
-    def selected_bubble(self) -> MessageBubble | None:
-        """Return the currently focused MessageBubble, if any."""
-        focused = self.app.focused
-        if isinstance(focused, MessageBubble):
-            return focused
-        return None

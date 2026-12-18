@@ -1,21 +1,24 @@
-"""Headless Textual Pilot tests for httpchat TUI."""
+"""Headless Textual Pilot tests for the minimalist terminal-native httpchat TUI."""
 
 from pathlib import Path
 
 import httpx
-from textual.widgets import Checkbox, Input, OptionList, Select, Static, TabbedContent, TextArea
+from textual.widgets import Input, OptionList, Static, TextArea
 
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
 from httpchat.session.storage import SessionStorage
 from httpchat.ui.app import HttpChatApp
+from httpchat.ui.modals.body_editor import BodyEditorModal
 from httpchat.ui.modals.export_modal import ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
+from httpchat.ui.modals.help_modal import HelpModal
 from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
 from httpchat.ui.modals.search_modal import SearchModal
 from httpchat.ui.modals.state_drawer import StateDrawerModal
-from httpchat.ui.widgets.autocomplete_popup import AutocompletePopup
+from httpchat.ui.widgets.autocomplete_popup import PromptAutocompletePopup
 from httpchat.ui.widgets.bubble import RequestBubble, ResponseBubble
 from httpchat.ui.widgets.composer import Composer
+from httpchat.ui.widgets.status_bar import StatusBar
 
 
 def _mock_transport() -> httpx.MockTransport:
@@ -50,20 +53,16 @@ def _mock_transport() -> httpx.MockTransport:
 async def test_tui_send_request_and_render_bubbles() -> None:
     app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
     async with app.run_test() as pilot:
-        url_input = app.query_one("#url-input", Input)
-        url_input.value = "/echo"
-        app.query_one("#method-select", Select).value = "POST"
-        app.query_one("#body-mode-select", Select).value = BodyMode.JSON.value
-        app.query_one("#body-area", TextArea).load_text('{"name":"alice"}')
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = 'POST /echo {"name":"alice"}'
+        await pilot.press("enter")
         await pilot.pause()
 
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
-        req_bubbles = list(app.query(RequestBubble))
-        resp_bubbles = list(app.query(ResponseBubble))
-        assert len(req_bubbles) == 1
-        assert len(resp_bubbles) == 1
+        assert len(list(app.query(RequestBubble))) == 1
+        assert len(list(app.query(ResponseBubble))) == 1
         assert isinstance(app.messages[0], RequestMessage)
         assert isinstance(app.messages[1], ResponseMessage)
         assert app.messages[1].status_code == 201
@@ -72,8 +71,9 @@ async def test_tui_send_request_and_render_bubbles() -> None:
 async def test_tui_collapsible_long_response_and_toggle() -> None:
     app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
     async with app.run_test() as pilot:
-        app.query_one("#url-input", Input).value = "/long"
-        await pilot.pause()
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "GET /long"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
@@ -91,63 +91,111 @@ async def test_tui_collapsible_long_response_and_toggle() -> None:
         assert resp_bubble.expanded is False
 
 
-async def test_tui_live_preview_and_validation_errors() -> None:
+async def test_tui_live_draft_curl_toggle_and_validation_errors() -> None:
     app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
     async with app.run_test() as pilot:
         composer = app.query_one(Composer)
-        assert composer.preview_visible is False
+        prompt = app.query_one("#prompt-input", Input)
 
-        await pilot.press("ctrl+p")
-        await pilot.pause()
-        assert composer.preview_visible is True
-
-        app.query_one("#url-input", Input).value = "/login"
-        app.query_one("#method-select", Select).value = "POST"
-        app.query_one("#body-mode-select", Select).value = BodyMode.JSON.value
-        app.query_one("#body-area", TextArea).load_text('{"broken": ')
+        prompt.value = 'POST /login {"broken": '
+        await pilot.press("enter")
         await pilot.pause()
 
-        val_bar = app.query_one("#validation-bar", Static)
-        assert val_bar.has_class("val-err")
+        draft_header = str(app.query_one("#draft-header", Static).render())
+        assert "✗" in draft_header
 
-        # Attempting to send invalid JSON should be blocked cleanly
+        # Blocked send when JSON is invalid
         await pilot.press("ctrl+enter")
         await pilot.pause()
         assert len(app.messages) == 0
 
-        # Fix JSON -> raw preview updates & validation turns OK
-        app.query_one("#body-area", TextArea).load_text('{"ok": true}')
+        # Fix JSON -> draft becomes valid & Ctrl+P toggles curl preview
+        prompt.value = '/json {"ok": true}'
+        await pilot.press("enter")
         await pilot.pause()
-        assert val_bar.has_class("val-ok")
-        preview_text = str(app.query_one("#raw-preview-text", Static).render())
-        assert "POST /login HTTP/1.1" in preview_text
+        assert "✓ valid" in str(app.query_one("#draft-header", Static).render())
+        assert "POST /login HTTP/1.1" in str(app.query_one("#draft-preview-text", Static).render())
+
+        assert composer.preview_curl_mode is False
+        await pilot.press("ctrl+p")
+        await pilot.pause()
+        assert composer.preview_curl_mode is True
+        assert "curl -X POST" in str(app.query_one("#draft-preview-text", Static).render())
 
 
-async def test_tui_header_autocomplete_popup_and_tab_accept() -> None:
+async def test_tui_prompt_step_by_step_build_autocomplete_and_send() -> None:
     app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
-    async with app.run_test() as pilot:
-        header_input = app.query_one("#header-input", Input)
-        header_input.focus()
-        await pilot.press("c", "t", "y")
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        assert prompt.has_focus
+
+        prompt.value = "POST /echo"
+        await pilot.press("enter")
         await pilot.pause()
+        assert "POST /echo HTTP/1.1" in str(app.query_one("#draft-preview-text", Static).render())
 
-        popup = app.query_one(AutocompletePopup)
-        assert popup.is_open is True
-        assert popup.matches[0].text == "Content-Type"
-
+        await pilot.press("/", "h")
+        await pilot.pause()
+        p_popup = app.query_one(PromptAutocompletePopup)
+        assert p_popup.is_open is True
         await pilot.press("tab")
         await pilot.pause()
-        assert header_input.value == "Content-Type: "
-        assert popup.is_open is True
+        assert prompt.value == "/header "
+
+        await pilot.press("c", "t", "y", "tab")
+        await pilot.pause()
+        assert prompt.value == "/header Content-Type: "
 
         await pilot.press("j", "s", "o", "n", "tab")
         await pilot.pause()
-        assert header_input.value == "Content-Type: application/json"
-
+        assert prompt.value == "/header Content-Type: application/json"
         await pilot.press("enter")
         await pilot.pause()
-        assert header_input.value == ""
-        assert app.query_one(Composer).current_payload()[2]["Content-Type"] == "application/json"
+        assert "Content-Type: application/json" in str(
+            app.query_one("#draft-preview-text", Static).render()
+        )
+
+        prompt.value = '/json {"name":"alice"}'
+        await pilot.press("enter")
+        await pilot.pause()
+
+        prompt.value = "/send"
+        await pilot.press("enter")
+        await pilot.pause(0.1)
+
+        assert len(app.messages) == 2
+        assert isinstance(app.messages[1], ResponseMessage)
+        assert app.messages[1].status_code == 201
+
+
+async def test_tui_prompt_history_clear_and_body_editor() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test(size=(120, 38)) as pilot:
+        composer = app.query_one(Composer)
+        prompt = app.query_one("#prompt-input", Input)
+
+        prompt.value = "PUT /items/7"
+        await pilot.press("enter")
+        await pilot.pause()
+
+        await pilot.press("up")
+        await pilot.pause()
+        assert prompt.value == "PUT /items/7"
+
+        prompt.value = "/body"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, BodyEditorModal)
+        app.screen.query_one("#body-editor-area", TextArea).load_text('{"active": true}')
+        await pilot.press("ctrl+enter")
+        await pilot.pause()
+        assert composer.draft.body.content == '{"active": true}'
+
+        prompt.value = "/clear"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert composer.draft.url == ""
+        assert composer.draft.method == "GET"
 
 
 async def test_tui_file_picker_attaches_multipart_file(tmp_path: Path) -> None:
@@ -161,7 +209,7 @@ async def test_tui_file_picker_attaches_multipart_file(tmp_path: Path) -> None:
         assert isinstance(app.screen, FilePickerModal)
 
         app.screen.query_one("#file-path-input", Input).value = str(sample)
-        await pilot.click("#file-confirm-btn")
+        await pilot.press("enter")
         await pilot.pause()
 
         _method, _url, _hdrs, body = app.query_one(Composer).current_payload()
@@ -172,9 +220,10 @@ async def test_tui_file_picker_attaches_multipart_file(tmp_path: Path) -> None:
 
 async def test_tui_binary_response_save_and_discard(tmp_path: Path) -> None:
     app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
-    async with app.run_test() as pilot:
-        # First download -> Save to disk
-        app.query_one("#url-input", Input).value = "/report.pdf"
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "GET /report.pdf"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
@@ -187,7 +236,7 @@ async def test_tui_binary_response_save_and_discard(tmp_path: Path) -> None:
 
         save_dest = tmp_path / "saved-report.pdf"
         app.screen.query_one("#file-path-input", Input).value = str(save_dest)
-        await pilot.click("#file-confirm-btn")
+        await pilot.press("enter")
         await pilot.pause()
 
         assert save_dest.read_bytes() == b"%PDF-1.4\nhello"
@@ -197,8 +246,10 @@ async def test_tui_binary_response_save_and_discard(tmp_path: Path) -> None:
         assert resp_msg.file_info is not None
         assert resp_msg.file_info.status == "saved"
 
-        # Second download -> Discard
-        app.query_one("#url-input", Input).value = "/report.pdf"
+        # Second download -> Discard via keybinding
+        prompt.focus()
+        prompt.value = "GET /report.pdf"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
@@ -218,12 +269,16 @@ async def test_tui_inspect_duplicate_and_diff_bubbles() -> None:
     app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
     async with app.run_test() as pilot:
         composer = app.query_one(Composer)
-        composer.add_header_from_line("Authorization: Bearer secret-123")
-        app.query_one("#url-input", Input).value = "/v1"
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "/header Authorization: Bearer secret-123"
+        await pilot.press("enter")
+        prompt.value = "GET /v1"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
-        app.query_one("#url-input", Input).value = "/v2"
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
@@ -231,28 +286,25 @@ async def test_tui_inspect_duplicate_and_diff_bubbles() -> None:
         req_bubble.focus()
         await pilot.pause()
 
-        # Inspect modal -> masked by default, toggle unmasks
         await pilot.press("i")
         await pilot.pause()
         assert isinstance(app.screen, InspectModal)
-        raw_masked = str(app.screen.query_one("#inspect-raw-text", Static).render())
+        raw_masked = str(app.screen.query_one("#inspect-content-text", Static).render())
         assert "secret-123" not in raw_masked
         assert "Bearer ••••••••" in raw_masked
 
-        app.screen.query_one("#inspect-mask-cb", Checkbox).value = False
+        await pilot.press("m")
         await pilot.pause()
-        raw_unmasked = str(app.screen.query_one("#inspect-raw-text", Static).render())
+        raw_unmasked = str(app.screen.query_one("#inspect-content-text", Static).render())
         assert "secret-123" in raw_unmasked
         await pilot.press("escape")
         await pilot.pause()
 
-        # Duplicate request to composer
         req_bubble.focus()
         await pilot.press("r")
         await pilot.pause()
-        assert app.query_one("#url-input", Input).value == "https://api.example.com/v1"
+        assert composer.draft.url == "https://api.example.com/v1"
 
-        # Diff two responses
         resp_bubble = list(app.query(ResponseBubble))[0]
         resp_bubble.focus()
         await pilot.press("v")
@@ -272,8 +324,9 @@ async def test_tui_carryover_pin_and_state_drawer_snapshots(tmp_path: Path) -> N
         storage=storage,
     )
     async with app.run_test(size=(120, 38)) as pilot:
-        app.query_one("#url-input", Input).value = "/login"
-        app.query_one("#method-select", Select).value = "POST"
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "POST /login"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
@@ -285,29 +338,27 @@ async def test_tui_carryover_pin_and_state_drawer_snapshots(tmp_path: Path) -> N
         assert app.state.cookies[0].name == "sid"
         assert app.state.persistent_headers["Authorization"].value == "Bearer jwt_demo_token"
 
-        # Open StateDrawerModal (Ctrl+S), toggle cookie, and save snapshot
+        # Open StateDrawerModal (Ctrl+S), toggle cookie with 't', save snapshot on tab '3'
         await pilot.press("ctrl+s")
         await pilot.pause()
         assert isinstance(app.screen, StateDrawerModal)
 
-        await pilot.click("#cookie-toggle-btn")
+        await pilot.press("t")
         await pilot.pause()
         assert app.state.cookies[0].enabled is False
 
-        # Switch to Snapshots tab and save snapshot
-        snapshots_tab = app.screen.query_one(TabbedContent).get_tab("tab-snapshots")
-        await pilot.click(snapshots_tab)
-        await pilot.pause(0.25)
-
+        await pilot.press("3")
+        await pilot.pause()
+        await pilot.press("a")
+        await pilot.pause()
         app.screen.query_one("#snap-name", Input).value = "login_snap"
-        await pilot.click("#snap-save-btn")
-        await pilot.pause(0.1)
+        await pilot.press("enter")
+        await pilot.pause()
         assert "login_snap" in storage.list_snapshots()
 
-        await pilot.click("#state-close-btn")
+        await pilot.press("escape")
         await pilot.pause()
 
-        # Verify JSONL transcript persisted on disk
         loaded = storage.load_session("phase3-state")
         assert len(loaded.messages) == 2
         assert loaded.state.persistent_headers["Authorization"].value == "Bearer jwt_demo_token"
@@ -322,33 +373,175 @@ async def test_tui_search_and_export_modals(tmp_path: Path) -> None:
         storage=storage,
     )
     async with app.run_test(size=(120, 38)) as pilot:
-        app.query_one("#url-input", Input).value = "/login"
-        await pilot.press("ctrl+enter")
-        await pilot.pause(0.1)
-        app.query_one("#url-input", Input).value = "/v2"
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "GET /login"
+        await pilot.press("enter")
         await pilot.press("ctrl+enter")
         await pilot.pause(0.1)
 
-        # Ctrl+F search for jwt_demo_token and jump to matched bubble
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
         await pilot.press("ctrl+f")
         await pilot.pause()
         assert isinstance(app.screen, SearchModal)
         app.screen.query_one("#search-query-input", Input).value = "jwt_demo_token"
         await pilot.pause()
         assert app.screen.query_one("#search-results", OptionList).option_count == 1
-        await pilot.click("#search-jump-btn")
+        await pilot.press("enter")
         await pilot.pause()
 
-        # Ctrl+E export masked Markdown report to tmp_path
         export_dest = tmp_path / "session.md"
         await pilot.press("ctrl+e")
         await pilot.pause()
         assert isinstance(app.screen, ExportModal)
         app.screen.query_one("#export-path-input", Input).value = str(export_dest)
-        await pilot.click("#export-exec-btn")
+        await pilot.press("enter")
         await pilot.pause()
 
         assert export_dest.exists()
         text = export_dest.read_text(encoding="utf-8")
         assert "phase3-search" in text
         assert "demo_sid" not in text
+
+
+async def test_tui_minimal_welcome_and_placeholder(tmp_path: Path) -> None:
+    storage = SessionStorage(config_dir=tmp_path)
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="minimal-welcome",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        await pilot.pause()
+        welcome = str(app.query_one("#empty-state", Static).render())
+        assert "httpchat" in welcome
+        assert "/help" in welcome
+        assert "|__" not in welcome
+        assert app.query_one("#prompt-input", Input).placeholder == "Type a command or /help..."
+
+
+async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
+    storage = SessionStorage(config_dir=tmp_path)
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="help-keys",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "/help"
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert isinstance(app.screen, HelpModal)
+        assert app.screen.query_one("#help-tab-commands").has_class("active")
+        content = str(app.screen.query_one("#help-content", Static).render())
+        assert "/state" in content
+        assert "/keys" in content
+
+        await pilot.press("2")
+        await pilot.pause()
+        assert app.screen.query_one("#help-tab-shortcuts").has_class("active")
+        shortcuts_text = str(app.screen.query_one("#help-content", Static).render())
+        assert "Ctrl+Enter" in shortcuts_text
+
+        await pilot.press("tab")
+        await pilot.pause()
+        assert app.screen.query_one("#help-tab-commands").has_class("active")
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, HelpModal)
+
+        prompt.value = "/keys"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, HelpModal)
+        assert app.screen.query_one("#help-tab-shortcuts").has_class("active")
+        await pilot.press("escape")
+        await pilot.pause()
+
+
+async def test_tui_file_path_autocomplete_chaining(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    subdir = tmp_path / "payloads"
+    subdir.mkdir()
+    sample = subdir / "sample.json"
+    sample.write_text('{"ok": true}', encoding="utf-8")
+
+    storage = SessionStorage(config_dir=tmp_path / "cfg")
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="file-ac",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.focus()
+        prompt.value = "/file pay"
+        await pilot.pause()
+
+        popup = app.query_one("#prompt-autocomplete", PromptAutocompletePopup)
+        assert popup.display is True
+
+        await pilot.press("tab")
+        await pilot.pause()
+        assert prompt.value == "/file payloads/"
+        assert popup.display is True
+
+        await pilot.press("tab")
+        await pilot.pause()
+        assert prompt.value == "/file payloads/sample.json"
+
+
+async def test_tui_autosave_pause_and_resume(tmp_path: Path) -> None:
+    storage = SessionStorage(config_dir=tmp_path)
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="autosave-test",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        await pilot.pause()
+        status = app.query_one(StatusBar)
+        assert app.autosave is True
+        initial_status = str(status.render())
+        assert "auto-save" in initial_status
+        assert "REC" not in initial_status
+
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "/autosave pause"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.autosave is False
+        assert "auto-save paused" in str(status.render())
+
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+        assert len(app.messages) == 2
+        assert len(storage.load_session("autosave-test").messages) == 0
+
+        prompt.value = "/autosave resume"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.autosave is True
+        assert "auto-save paused" not in str(status.render())
+
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+        assert len(app.messages) == 4
+        assert len(storage.load_session("autosave-test").messages) == 2
