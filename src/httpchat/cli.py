@@ -54,6 +54,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Replay all requests in a recorded JSONL session file.",
     )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Start a built-in local demo HTTP server and open httpchat against it.",
+    )
+    parser.add_argument(
+        "--demo-port",
+        type=int,
+        default=8765,
+        help="Preferred port for --demo server (default: 8765).",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -102,6 +113,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(_run_replay_async(Path(args.replay).expanduser(), args.base_url))
 
     from httpchat.ui.app import HttpChatApp
+
+    if args.demo:
+        from httpchat.demo.server import DemoServer
+
+        with DemoServer(port=args.demo_port) as server:
+            app = HttpChatApp(
+                base_url=server.base_url,
+                session_id=args.session or "demo",
+            )
+            app.run()
+        return 0
 
     app = HttpChatApp(base_url=args.base_url, session_id=args.session)
     app.run()
