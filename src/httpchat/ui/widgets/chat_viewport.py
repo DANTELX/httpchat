@@ -7,6 +7,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Static
 
 from httpchat.models import RequestMessage, ResponseMessage
+from httpchat.session.state import CarryOverSuggestions
 from httpchat.ui.widgets.bubble import MessageBubble, RequestBubble, ResponseBubble
 
 
@@ -28,7 +29,11 @@ class ChatViewport(VerticalScroll):
         self._empty_banner = banner
         yield banner
 
-    def add_message(self, message: RequestMessage | ResponseMessage) -> MessageBubble:
+    def add_message(
+        self,
+        message: RequestMessage | ResponseMessage,
+        carryover: CarryOverSuggestions | None = None,
+    ) -> MessageBubble:
         """Append a request or response bubble and scroll to the bottom."""
         if self._empty_banner is not None and self._empty_banner.display:
             self._empty_banner.display = False
@@ -37,12 +42,21 @@ class ChatViewport(VerticalScroll):
             bubble: MessageBubble = RequestBubble(message)
             row = Horizontal(bubble, classes="bubble-row bubble-row-request")
         else:
-            bubble = ResponseBubble(message)
+            bubble = ResponseBubble(message, carryover=carryover)
             row = Horizontal(bubble, classes="bubble-row bubble-row-response")
 
         self.mount(row)
         self.call_after_refresh(self.scroll_end, animate=False)
         return bubble
+
+    def focus_message(self, message_id: str) -> bool:
+        """Scroll to and focus a bubble by its message ID."""
+        for bubble in self.query(MessageBubble):
+            if bubble.message.id == message_id:
+                bubble.scroll_visible(animate=False)
+                bubble.focus()
+                return True
+        return False
 
     def clear_messages(self) -> None:
         """Remove all bubbles and restore the welcome banner."""

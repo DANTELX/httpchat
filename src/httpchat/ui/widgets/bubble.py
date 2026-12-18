@@ -12,6 +12,7 @@ from textual.widgets import Button, Static
 
 from httpchat.http_engine.raw_http import format_bytes
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
+from httpchat.session.state import CarryOverSuggestions
 
 DEFAULT_COLLAPSE_LINES = 15
 DEFAULT_COLLAPSE_BYTES = 2048
@@ -197,15 +198,29 @@ class ResponseBubble(MessageBubble):
             super().__init__()
             self.bubble = bubble
 
+    class PinCarryOverRequested(Message):
+        """Emitted when the user pins detected cookies/tokens to session state."""
+
+        def __init__(self, bubble: ResponseBubble) -> None:
+            super().__init__()
+            self.bubble = bubble
+
     BINDINGS = [
         *MessageBubble.BINDINGS,
         Binding("s", "save_file", "Save File", show=False),
         Binding("d", "discard_file", "Discard File", show=False),
+        Binding("p", "pin_carryover", "Pin to Session", show=False),
     ]
 
-    def __init__(self, message: ResponseMessage) -> None:
+    def __init__(
+        self,
+        message: ResponseMessage,
+        carryover: CarryOverSuggestions | None = None,
+    ) -> None:
         super().__init__(message)
         self.resp = message
+        self.carryover = carryover
+        self._carryover_pinned = False
         self.add_class(self._status_class(message.status_code))
 
     @staticmethod
@@ -238,6 +253,13 @@ class ResponseBubble(MessageBubble):
             with Horizontal(classes="file-card-actions", id=f"fcard-{self.resp.id}"):
                 yield Button("[s] Save to disk...", id=f"save-{self.resp.id}", variant="primary")
                 yield Button("[d] Discard payload", id=f"discard-{self.resp.id}", variant="warning")
+        if self.carryover is not None and not self.carryover.is_empty:
+            with Horizontal(classes="carryover-row", id=f"carry-{self.resp.id}"):
+                yield Button(
+                    f"[p] Pin to session ({self.carryover.summary()})",
+                    id=f"pin-{self.resp.id}",
+                    variant="success",
+                )
         yield Static("", classes="bubble-toggle", id=f"tog-{self.resp.id}", markup=False)
 
     def on_mount(self) -> None:
@@ -247,6 +269,14 @@ class ResponseBubble(MessageBubble):
         """Re-render the file card after Save or Discard updates file_info."""
         self._sync_content()
 
+    def mark_carryover_pinned(self) -> None:
+        """Update the carry-over prompt after pinning to session state."""
+        self._carryover_pinned = True
+        if self.carryover is not None and not self.carryover.is_empty:
+            btn = self.query_one(f"#pin-{self.resp.id}", Button)
+            btn.label = "✓ Pinned to session"
+            btn.disabled = True
+
     def action_save_file(self) -> None:
         if self.resp.file_info is not None and self.resp.file_info.status == "pending":
             self.post_message(self.SaveRequested(self))
@@ -255,12 +285,22 @@ class ResponseBubble(MessageBubble):
         if self.resp.file_info is not None and self.resp.file_info.status == "pending":
             self.post_message(self.DiscardRequested(self))
 
+    def action_pin_carryover(self) -> None:
+        if (
+            not self._carryover_pinned
+            and self.carryover is not None
+            and not self.carryover.is_empty
+        ):
+            self.post_message(self.PinCarryOverRequested(self))
+
     @on(Button.Pressed)
     def _on_file_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == f"save-{self.resp.id}":
             self.action_save_file()
         elif event.button.id == f"discard-{self.resp.id}":
             self.action_discard_file()
+        elif event.button.id == f"pin-{self.resp.id}":
+            self.action_pin_carryover()
 
     def _sync_content(self) -> None:
         hdr_widget = self.query_one(f"#hdr-{self.resp.id}", Static)
