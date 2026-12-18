@@ -7,10 +7,12 @@ from httpchat.session.state import (
     detect_carryover,
     parse_set_cookie,
 )
+from httpchat.session.storage import SessionStorage
 
 __all__ = [
     "CarryOverSuggestions",
     "SessionStateManager",
+    "SessionStorage",
     "apply_carryover",
     "detect_carryover",
     "parse_set_cookie",
