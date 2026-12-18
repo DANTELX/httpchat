@@ -9,17 +9,17 @@
 
 - **Right-aligned bubbles:** Outgoing HTTP requests (method, URL, headers, body size).
 - **Left-aligned bubbles:** Status-color-coded server responses (`2xx`/`3xx`/`4xx`/`5xx`), latency, pretty-printed JSON, auto-collapsed long payloads, and interactive binary file cards.
-- **Guided bottom composer:** Tab-navigable fields, fuzzy IANA header & value autocomplete, visual file picker, real-time pre-flight validation, and a live raw HTTP / `curl` split preview.
+- **Hybrid Command Prompt + Form Composer:** Starts in a clean, keyboard-native **`httpchat >`** CLI command prompt with a live Raw HTTP / `curl` draft preview above it, step-by-step slash commands (`/header`, `/json`, `/file`, `/send`), and fuzzy autocomplete—plus `Ctrl+G` (`/gui`) to toggle the full Form Composer anytime.
 - **Session memory:** Automatic JSONL transcript recording, editable cookies/headers/variables, one-key auth carry-over, named `0600` snapshots, fuzzy search, masked exports, and replay.
 
 ---
 
 ## Screenshots
 
-### Conversational Chat Viewport, Collapsible Payloads & Binary File Cards
+### Conversational Chat Viewport, Live Raw Draft & Command Prompt
 ![Conversational HTTP Chat Viewport](docs/screenshots/chat_main.svg)
 
-### Guided Composer with Live Raw HTTP Preview (`Ctrl+P`)
+### Form Composer (`Ctrl+G`) with Live Raw HTTP Preview (`Ctrl+P`)
 ![Live Raw HTTP Preview](docs/screenshots/raw_preview.svg)
 
 ### Session State, Cookie Jar & Snapshots Drawer (`Ctrl+S`)
@@ -56,8 +56,8 @@ httpchat https://httpbin.org --session debug-session
 | Area | Capabilities |
 | --- | --- |
 | **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, automatic collapsing (`>15` lines or `>2 KB`) with `Space`/`Enter` expand/collapse |
-| **Guided Request Composer** | `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, mode switcher (`None`, `JSON`, `Form`, `Multipart`, `Raw`, `Binary`), live raw HTTP/`curl` preview (`Ctrl+P`) |
-| **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions + context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`, etc.) |
+| **Hybrid Command Prompt & Form** | Default **`httpchat >`** CLI prompt with step-by-step commands (`POST /login`, `/header`, `/json`, `/file`, `/send`), command history (`Up`/`Down`), live Raw HTTP/`curl` draft box, and `Ctrl+G` Form Composer toggle |
+| **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions, context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`), and slash-command completion |
 | **Pre-Flight Validation** | Real-time checks before sending: URL scheme/host/port, RFC 7230 header names & CRLF injection guard, JSON line/column errors, protocol warnings, file readability |
 | **File Uploads & Downloads** | Built-in `DirectoryTree` file picker (`Ctrl+O`) for multipart/binary uploads; binary/attachment responses render a safe File Card with `[s] Save to disk` and `[d] Discard` |
 | **Bubble Inspection** | Inspect exact raw wire format & `curl` (`i` with secret-mask toggle), copy as `curl` (`c`), duplicate to composer (`r`), or unified diff two bubbles (`v`) |
@@ -83,8 +83,32 @@ flowchart LR
 - `src/httpchat/http_engine/` — Non-blocking `httpx.AsyncClient` wrapper, HTTP/1.1 wire serializer, multipart payload builder, and `curl` exporter.
 - `src/httpchat/autocomplete/` — IANA header catalog, context-aware value hints, and subsequence fuzzy scorer.
 - `src/httpchat/session/` — Session state manager, carry-over detector, `0600`-secured JSONL/snapshot persistence, search, exporters, and replay.
-- `src/httpchat/ui/` — Textual TUI widgets and modal screens.
+- `src/httpchat/commands/` — Interactive prompt parser (`POST /path`, `/header`, `/json`, `/file`, `/send`), `RequestDraft`, and prompt autocomplete.
+- `src/httpchat/ui/` — Textual TUI widgets and modal screens (Prompt Mode + `Ctrl+G` Form Mode, multiline `BodyEditorModal`, `FilePickerModal`, `StateDrawerModal`, `SearchModal`, `ExportModal`).
 - `src/httpchat/demo/` — Pure-stdlib local `ThreadingHTTPServer` for offline demos.
+
+---
+
+## Prompt Commands
+
+Build requests incrementally from the **`httpchat >`** prompt while watching the **Live Raw HTTP Draft** update after each command:
+
+| Command / Shorthand | Effect |
+| --- | --- |
+| `POST /login {"user":"alice"}` | Set HTTP method, URL/path, and optional inline JSON body |
+| `/method <METHOD>` (`/m`) | Set HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) |
+| `/url <URL>` (`/u`) | Set target URL or relative path |
+| `/header <Name: Value>` (`/h`) | Add or update a header (fuzzy IANA + value autocomplete via `Tab`) |
+| `/unheader <Name>` (`/rmh`) | Remove a header from the draft |
+| `/json [payload]` | Set inline JSON body, or open multiline `BodyEditorModal` if omitted |
+| `/form [a=1&b=2]` / `/raw [text]` | Set Form URL-Encoded or Raw Text body (or open multiline editor) |
+| `/body [clear]` | Open multiline body editor, or clear the current body |
+| `/file [path]` / `/binary [path]` | Attach multipart or binary file (opens `FilePickerModal` if path omitted) |
+| `/curl` | Toggle the live draft preview between Raw HTTP/1.1 and `curl` |
+| `/send` (`/go`) | Validate and send the current draft request |
+| `/clear` (`/reset`) | Reset the current request draft |
+| `/gui` (`/composer`) | Toggle between Command Prompt and Form Composer (`Ctrl+G`) |
+| `/state` · `/search` · `/export` | Open State Drawer (`Ctrl+S`), Search (`Ctrl+F`), or Export/Replay (`Ctrl+E`) |
 
 ---
 
@@ -93,7 +117,8 @@ flowchart LR
 | Key | Context | Action |
 | --- | --- | --- |
 | `Ctrl+Enter` | Anywhere | Validate and send current request |
-| `Ctrl+P` | Anywhere | Toggle Live Raw HTTP preview split |
+| `Ctrl+G` | Anywhere | Toggle Command Prompt ↔ Form Composer |
+| `Ctrl+P` | Anywhere | Toggle Raw/`curl` draft format (Prompt) or split preview (Form) |
 | `Ctrl+S` | Anywhere | Open Session State, Cookie & Snapshots drawer |
 | `Ctrl+F` | Anywhere | Search current or all saved sessions |
 | `Ctrl+E` | Anywhere | Export (Markdown / `.http` / JSONL) or Replay session |
