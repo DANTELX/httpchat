@@ -1,4 +1,4 @@
-/* Stylesheet for httpchat conversational HTTP TUI */
+/* Minimalist terminal-native stylesheet for httpchat (contrast-audited) */
 
 Screen {
     background: $background;
@@ -6,11 +6,21 @@ Screen {
 }
 
 StatusBar {
-    dock: top;
-    height: 1;
+    width: 100%;
+    height: auto;
+    padding: 1 2;
+    background: $background;
+    color: #e6edf3;
+    border-bottom: solid $panel-lighten-2;
+}
+
+KeyBar {
+    width: 100%;
+    height: auto;
+    padding: 0 2;
     background: $panel;
-    color: $text;
-    padding: 0 1;
+    color: #9ca3af;
+    border-top: solid $panel-lighten-2;
 }
 
 #chat-viewport {
@@ -22,14 +32,13 @@ StatusBar {
 #empty-state {
     width: 100%;
     height: auto;
-    padding: 2 3;
-    margin: 2 4;
-    border: round $panel-lighten-2;
-    color: $text-muted;
+    padding: 2 2;
+    margin: 1 0;
+    color: #9ca3af;
     text-align: center;
 }
 
-/* Chat bubbles */
+/* Accent-bar chat messages */
 .bubble-row {
     width: 100%;
     height: auto;
@@ -45,462 +54,314 @@ StatusBar {
 }
 
 MessageBubble {
-    width: 82%;
+    width: 78%;
     height: auto;
-    padding: 0 1;
-    background: $surface;
-    border: round $primary-darken-1;
+    background: transparent;
 }
 
 MessageBubble:focus {
-    border: heavy $accent;
-    background: $surface-lighten-1;
+    background: $surface;
 }
 
 RequestBubble {
-    border: round $primary;
-    background: $primary-background;
+    border-right: thick #58d1eb;
+    padding: 0 2 0 1;
+    align-horizontal: right;
+}
+
+RequestBubble .bubble-header,
+RequestBubble .bubble-headers,
+RequestBubble .bubble-body,
+RequestBubble .bubble-toggle {
+    text-align: right;
+}
+
+ResponseBubble {
+    padding: 0 1 0 2;
 }
 
 ResponseBubble.status-2xx {
-    border: round $success;
+    border-left: thick #4ade80;
 }
 
 ResponseBubble.status-3xx {
-    border: round $primary-lighten-1;
+    border-left: thick #58d1eb;
 }
 
 ResponseBubble.status-4xx {
-    border: round $warning;
+    border-left: thick #fbbf24;
 }
 
 ResponseBubble.status-5xx {
-    border: round $error;
+    border-left: thick #f87171;
 }
 
 ResponseBubble.status-err {
-    border: round $error;
+    border-left: thick #f87171;
 }
 
 .bubble-header {
     width: 100%;
     height: auto;
-    color: $text;
+    color: #e6edf3;
     text-style: bold;
-    padding-bottom: 0;
-}
-
-.bubble-meta {
-    width: 100%;
-    height: auto;
-    color: $text-muted;
 }
 
 .bubble-headers {
     width: 100%;
     height: auto;
-    color: $text-muted;
-    margin-top: 0;
+    color: #9ca3af;
 }
 
 .bubble-body {
     width: 100%;
     height: auto;
     margin-top: 1;
-    color: $text;
+    color: #e6edf3;
 }
 
 .bubble-toggle {
     width: auto;
     height: 1;
-    margin-top: 0;
-    color: $accent;
-    text-style: bold;
-}
-
-.file-card-actions {
-    width: 100%;
-    height: 3;
     margin-top: 1;
-    align-vertical: middle;
+    color: #58d1eb;
 }
 
-.file-card-actions Button {
-    margin-right: 1;
+.bubble-action-row {
+    width: 100%;
+    height: 1;
+    margin-top: 1;
 }
 
-/* Composer dock */
+.bubble-action-link {
+    width: auto;
+    height: 1;
+    margin-right: 3;
+    color: #58d1eb;
+}
+
+.bubble-action-link.done {
+    color: #4ade80;
+}
+
+/* Minimalist bottom composer: Draft Strip + Command Prompt */
 Composer {
-    dock: bottom;
-    height: auto;
-    max-height: 22;
-    background: $panel;
-    border-top: solid $primary-darken-1;
-    padding: 0 2;
-}
-
-/* Antigravity-style Prompt Mode */
-#prompt-mode-view {
     width: 100%;
     height: auto;
-    padding: 1 0;
+    background: $background;
+    border-top: solid $panel-lighten-2;
+    padding: 0;
 }
 
-#draft-preview-box {
+#draft-header {
+    width: 100%;
+    height: 1;
+    padding: 0 2;
+    color: #9ca3af;
+}
+
+#draft-scroll {
     width: 100%;
     height: auto;
-    min-height: 4;
-    max-height: 9;
-    background: $surface;
-    border: round $primary-darken-1;
+    max-height: 7;
     padding: 0 2;
-    margin-bottom: 1;
-}
-
-#draft-preview-box.draft-ok {
-    border: round $success-darken-1;
-}
-
-#draft-preview-box.draft-warn {
-    border: round $warning;
-}
-
-#draft-preview-box.draft-err {
-    border: round $error;
 }
 
 #draft-preview-text {
     width: 100%;
     height: auto;
-    color: $text;
+    color: #e6edf3;
 }
 
 #prompt-autocomplete {
     width: 100%;
     height: auto;
-    max-height: 8;
+    max-height: 10;
+    padding: 0 2;
+    border-top: solid $panel-lighten-2;
     background: $surface;
-    border: round $accent;
-    padding: 0 1;
-    margin-bottom: 1;
-}
-
-#prompt-input-box {
-    width: 100%;
-    height: 3;
-    border: round $primary;
-    background: $surface;
-    padding: 0 1;
-    align-vertical: middle;
-}
-
-#prompt-input-box:focus-within {
-    border: round $accent;
-}
-
-#prompt-sigil {
-    width: auto;
-    color: $accent;
-    text-style: bold;
-    margin-right: 1;
-}
-
-#prompt-input {
-    width: 1fr;
-    border: none;
-    background: transparent;
-    padding: 0;
-}
-
-#prompt-hint {
-    width: auto;
-    color: $text-muted;
-    margin-left: 1;
-}
-
-#prompt-feedback {
-    width: 100%;
-    height: 1;
-    padding: 0 1;
-    margin-top: 1;
-}
-
-/* Form Composer Mode (Ctrl+G) */
-#form-mode-view {
-    width: 100%;
-    height: auto;
-    padding: 1 0;
-}
-
-#composer-top-row {
-    width: 100%;
-    height: 3;
-    align-vertical: middle;
-    margin-bottom: 0;
-}
-
-#method-select {
-    width: 14;
-    margin-right: 1;
-}
-
-#url-input {
-    width: 1fr;
-    margin-right: 1;
-}
-
-#send-btn {
-    width: auto;
-    min-width: 16;
-    margin-right: 1;
-}
-
-#preview-btn {
-    width: auto;
-    min-width: 13;
-}
-
-#composer-main-split {
-    width: 100%;
-    height: auto;
-    max-height: 16;
-}
-
-#composer-fields {
-    width: 1fr;
-    height: auto;
-}
-
-#headers-row {
-    width: 100%;
-    height: 3;
-    align-vertical: middle;
-    margin-bottom: 0;
-}
-
-#autocomplete-popup {
-    width: 100%;
-    height: auto;
-    max-height: 8;
-    background: $surface;
-    border: round $accent;
-    padding: 0 1;
-    margin-bottom: 1;
 }
 
 .ac-row {
     width: 100%;
     height: 1;
-    color: $text;
+    color: #e6edf3;
 }
 
 .ac-selected {
-    background: $accent-darken-2;
-    color: $text;
+    background: $primary-darken-2;
+    color: #f8fafc;
 }
 
-#header-input {
-    width: 1fr;
-    margin-right: 1;
-}
-
-#add-header-btn {
-    width: auto;
-    min-width: 8;
-}
-
-#headers-summary {
+#prompt-row {
     width: 100%;
     height: auto;
-    max-height: 2;
-    color: $text-muted;
-    padding: 0 1;
-    margin-bottom: 0;
-}
-
-#body-controls-row {
-    width: 100%;
-    height: 3;
-    align-vertical: middle;
-    margin-bottom: 0;
-}
-
-#body-mode-select {
-    width: 20;
-    margin-right: 1;
-}
-
-#body-info-label {
-    width: 1fr;
-    color: $text-muted;
-}
-
-#body-area {
-    width: 100%;
-    height: 5;
-    margin-top: 0;
-}
-
-#raw-preview-pane {
-    width: 45%;
-    height: 14;
-    border-left: solid $primary-darken-2;
     padding: 0 2;
-    margin-left: 2;
-    overflow-y: auto;
-    display: none;
+    border-top: solid $panel-lighten-2;
+    background: $surface;
 }
 
-#raw-preview-pane.visible {
-    display: block;
-}
-
-#raw-preview-title {
-    color: $accent;
+#prompt-sigil {
+    width: auto;
+    height: 1;
+    color: #58d1eb;
     text-style: bold;
-    margin-bottom: 1;
 }
 
-#raw-preview-text {
-    width: 100%;
-    height: auto;
-    color: $text;
+#prompt-input {
+    width: 1fr;
+    height: 1;
+    border: none;
+    background: transparent;
+    color: #f8fafc;
+    padding: 0;
 }
 
-#validation-bar {
+#prompt-feedback {
     width: 100%;
     height: 1;
-    padding: 0 1;
-    margin-top: 1;
+    padding: 0 2;
+    color: #9ca3af;
 }
 
 .val-ok {
-    color: $success;
-}
-
-.val-warn {
-    color: $warning;
+    color: #4ade80;
 }
 
 .val-err {
-    color: $error;
-    text-style: bold;
+    color: #f87171;
 }
 
-#pick-file-btn {
-    width: auto;
-    min-width: 18;
-    margin-left: 1;
-}
-
-/* Modal dialogs */
+/* Minimalist keyboard-first modals */
 ModalScreen {
     align: center middle;
-    background: $background 60%;
+    background: $background 70%;
 }
 
 .modal-dialog {
-    width: 82;
+    width: 84;
     max-width: 92%;
     height: auto;
-    max-height: 88%;
+    max-height: 86%;
     overflow-y: auto;
-    background: $surface;
-    border: thick $primary;
+    background: $background;
+    border: solid $primary-darken-1;
     padding: 1 2;
-}
-
-.modal-title {
-    width: 100%;
-    text-style: bold;
-    color: $accent;
-    margin-bottom: 1;
-}
-
-.modal-actions {
-    width: 100%;
-    height: 3;
-    align-horizontal: right;
-    margin-top: 1;
-}
-
-.modal-actions Button {
-    margin-left: 1;
-}
-
-#file-tree {
-    height: 10;
-    border: round $primary-darken-2;
-    margin-bottom: 1;
-}
-
-#file-picker-error {
-    height: 1;
-    margin-top: 0;
 }
 
 .modal-wide {
     width: 96;
 }
 
-.inspect-scroll {
-    height: 18;
-    border: round $primary-darken-2;
+.modal-title {
+    width: 100%;
+    height: auto;
+    text-style: bold;
+    color: #58d1eb;
+    border-bottom: solid $panel-lighten-2;
+    margin-bottom: 1;
+}
+
+.modal-bar {
+    width: 100%;
+    height: 1;
+    margin-bottom: 1;
+    color: #9ca3af;
+}
+
+.modal-tab {
+    width: auto;
+    height: 1;
+    margin-right: 3;
+    color: #9ca3af;
+}
+
+.modal-tab.active {
+    color: #58d1eb;
+    text-style: bold;
+}
+
+.modal-input-row {
+    width: 100%;
+    height: 1;
+    background: $surface;
     padding: 0 1;
     margin-top: 1;
 }
 
-.carryover-row {
-    width: 100%;
-    height: 3;
-    margin-top: 1;
-    align-vertical: middle;
-}
-
-.drawer-form-row {
-    width: 100%;
-    height: 3;
-    margin-top: 1;
-    align-vertical: middle;
-}
-
-.drawer-form-row Input {
-    width: 1fr;
-    margin-right: 1;
-}
-
-.drawer-form-row Button {
-    margin-left: 1;
-}
-
-.section-subtitle {
-    margin-top: 1;
-    color: $accent;
+.modal-sigil {
+    width: auto;
+    height: 1;
+    color: #58d1eb;
     text-style: bold;
 }
 
-#cookies-table, #headers-table, #vars-table, #snapshots-table {
-    height: 7;
-    margin-top: 0;
+.modal-input {
+    width: 1fr;
+    height: 1;
+    border: none;
+    background: transparent;
+    color: #f8fafc;
+    padding: 0;
+}
+
+.modal-status {
+    width: 100%;
+    height: 1;
+    margin-top: 1;
+    color: #9ca3af;
+}
+
+.modal-footer {
+    width: 100%;
+    height: auto;
+    color: #9ca3af;
+    border-top: solid $panel-lighten-2;
+    margin-top: 1;
+}
+
+#pane-cookies, #pane-hdrs, #pane-snapshots {
+    width: 100%;
+    height: auto;
+}
+
+.modal-scroll {
+    width: 100%;
+    height: 18;
+    margin-top: 1;
+    padding: 1 2;
+    background: $surface;
+}
+
+.section-label {
+    width: 100%;
+    height: 1;
+    color: #9ca3af;
+    margin-top: 1;
+}
+
+#file-tree {
+    height: 11;
+    background: $surface;
+}
+
+#cookies-table, #snapshots-table {
+    height: 8;
+}
+
+#headers-table, #vars-table {
+    height: 5;
 }
 
 #search-results {
     height: 12;
-    border: round $primary-darken-2;
     margin-top: 1;
-}
-
-#search-status {
-    height: 1;
-    color: $text-muted;
-    margin-top: 0;
+    border: none;
+    background: $surface;
 }
 
 #body-editor-area {
     height: 12;
-    margin: 1 0;
-}
-
-#body-editor-status {
-    height: 1;
+    border: none;
+    background: $surface;
 }

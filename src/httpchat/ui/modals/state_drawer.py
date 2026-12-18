@@ -1,22 +1,15 @@
-"""Session State, Cookie Jar, Persistent Headers/Variables, and Snapshots drawer (Ctrl+S)."""
+"""Minimalist keyboard-first Session State, Cookies, Headers/Vars & Snapshots modal (Ctrl+S)."""
 
 from __future__ import annotations
 
-from textual import on
+from typing import Literal
+
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import (
-    Button,
-    Checkbox,
-    DataTable,
-    Input,
-    Label,
-    Static,
-    TabbedContent,
-    TabPane,
-)
+from textual.widgets import DataTable, Input, Static
 
 from httpchat.models import CookieEntry
 from httpchat.session.state import SessionStateManager
@@ -24,21 +17,31 @@ from httpchat.session.storage import SessionStorage
 
 
 class StateDrawerModal(ModalScreen[bool]):
-    """Modal drawer for managing cookies, persistent headers, variables, and snapshots."""
+    """Keyboard-first modal for managing cookies, headers, variables, and snapshots."""
 
     BINDINGS = [
         Binding("escape", "close", "Close", priority=True),
+        Binding("1", "tab_cookies", "Cookies", show=False),
+        Binding("2", "tab_hdrs", "Headers/Vars", show=False),
+        Binding("3", "tab_snapshots", "Snapshots", show=False),
+        Binding("a", "focus_input", "Add", show=False),
+        Binding("t", "toggle_item", "Toggle", show=False),
+        Binding("d", "delete_item", "Delete", show=False),
+        Binding("c", "clear_cookies", "Clear", show=False),
+        Binding("r", "restore_snapshot", "Restore", show=False),
     ]
 
     def __init__(
         self,
         manager: SessionStateManager,
         storage: SessionStorage,
+        initial_tab: Literal["cookies", "hdrs", "snapshots"] = "cookies",
     ) -> None:
         super().__init__()
         self._manager = manager
         self._storage = storage
         self._dirty = False
+        self._active_tab: Literal["cookies", "hdrs", "snapshots"] = initial_tab
         self._selected_cookie_idx: int | None = None
         self._selected_header_key: str | None = None
         self._selected_var_key: str | None = None
@@ -46,53 +49,47 @@ class StateDrawerModal(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="state-drawer-dialog", classes="modal-dialog modal-wide"):
-            yield Label("Session State & Cookie Manager", classes="modal-title")
-            with TabbedContent():
-                with TabPane("Cookies", id="tab-cookies"):
-                    yield DataTable(id="cookies-table", cursor_type="row")
-                    with Horizontal(classes="drawer-form-row"):
-                        yield Input(placeholder="domain", id="cookie-domain")
-                        yield Input(placeholder="name", id="cookie-name")
-                        yield Input(placeholder="value", id="cookie-value")
-                        yield Input(placeholder="/", value="/", id="cookie-path")
-                    with Horizontal(classes="drawer-form-row"):
-                        yield Checkbox("HttpOnly", id="cookie-httponly")
-                        yield Checkbox("Secure", id="cookie-secure")
-                        yield Button("Add / Update", id="cookie-add-btn", variant="primary")
-                        yield Button("Toggle On/Off", id="cookie-toggle-btn")
-                        yield Button("Delete", id="cookie-del-btn", variant="warning")
-                        yield Button("Clear All", id="cookie-clear-btn", variant="error")
+            yield Static("Session State", classes="modal-title")
+            with Horizontal(classes="modal-bar"):
+                yield Static("[1] cookies", id="tab-cookies", classes="modal-tab active")
+                yield Static("[2] headers & vars", id="tab-hdrs-vars", classes="modal-tab")
+                yield Static("[3] snapshots", id="tab-snapshots", classes="modal-tab")
 
-                with TabPane("Headers & Variables", id="tab-hdrs-vars"):
-                    yield Static("Persistent Headers", classes="section-subtitle")
-                    yield DataTable(id="headers-table", cursor_type="row")
-                    with Horizontal(classes="drawer-form-row"):
-                        yield Input(placeholder="Header Name", id="state-hdr-name")
-                        yield Input(placeholder="Header Value", id="state-hdr-val")
-                        yield Button("Set", id="state-hdr-set-btn", variant="primary")
-                        yield Button("Toggle", id="state-hdr-tog-btn")
-                        yield Button("Delete", id="state-hdr-del-btn", variant="warning")
+            with Vertical(id="pane-cookies"):
+                yield DataTable(id="cookies-table", cursor_type="row")
+                with Horizontal(classes="modal-input-row"):
+                    yield Static("+ ", classes="modal-sigil")
+                    yield Input(
+                        placeholder="domain name=value [httponly] [secure]  (enter to add)",
+                        id="cookie-input",
+                        classes="modal-input",
+                    )
 
-                    yield Static("Session Variables ({{name}})", classes="section-subtitle")
-                    yield DataTable(id="vars-table", cursor_type="row")
-                    with Horizontal(classes="drawer-form-row"):
-                        yield Input(placeholder="Variable Name", id="state-var-name")
-                        yield Input(placeholder="Variable Value", id="state-var-val")
-                        yield Button("Set Var", id="state-var-set-btn", variant="primary")
-                        yield Button("Delete Var", id="state-var-del-btn", variant="warning")
+            with Vertical(id="pane-hdrs"):
+                yield Static("Persistent Headers", classes="section-label")
+                yield DataTable(id="headers-table", cursor_type="row")
+                yield Static("Variables ({{name}})", classes="section-label")
+                yield DataTable(id="vars-table", cursor_type="row")
+                with Horizontal(classes="modal-input-row"):
+                    yield Static("+ ", classes="modal-sigil")
+                    yield Input(
+                        placeholder="Header: Value  or  var=value  (enter to set)",
+                        id="state-kv-input",
+                        classes="modal-input",
+                    )
 
-                with TabPane("Snapshots", id="tab-snapshots"):
-                    yield DataTable(id="snapshots-table", cursor_type="row")
-                    with Horizontal(classes="drawer-form-row"):
-                        yield Input(
-                            placeholder="Snapshot name (e.g. admin_session)", id="snap-name"
-                        )
-                        yield Button("Save Current", id="snap-save-btn", variant="primary")
-                        yield Button("Restore", id="snap-restore-btn")
-                        yield Button("Delete", id="snap-del-btn", variant="warning")
+            with Vertical(id="pane-snapshots"):
+                yield DataTable(id="snapshots-table", cursor_type="row")
+                with Horizontal(classes="modal-input-row"):
+                    yield Static("+ ", classes="modal-sigil")
+                    yield Input(
+                        placeholder="snapshot_name  (enter to save current state)",
+                        id="snap-name",
+                        classes="modal-input",
+                    )
 
-            with Horizontal(classes="modal-actions"):
-                yield Button("Done [Esc]", id="state-close-btn", variant="primary")
+            yield Static("", id="state-status", classes="modal-status", markup=False)
+            yield Static("", id="state-footer", classes="modal-footer")
 
     def on_mount(self) -> None:
         ct = self.query_one("#cookies-table", DataTable)
@@ -102,8 +99,43 @@ class StateDrawerModal(ModalScreen[bool]):
         vt = self.query_one("#vars-table", DataTable)
         vt.add_columns("Variable", "Value")
         st = self.query_one("#snapshots-table", DataTable)
-        st.add_columns("Snapshot Name", "Created")
+        st.add_columns("Snapshot", "Created")
+
         self._refresh_all_tables()
+        self._apply_tab(self._active_tab)
+
+    def _apply_tab(self, tab: Literal["cookies", "hdrs", "snapshots"]) -> None:
+        self._active_tab = tab
+        self.query_one("#pane-cookies", Vertical).display = tab == "cookies"
+        self.query_one("#pane-hdrs", Vertical).display = tab == "hdrs"
+        self.query_one("#pane-snapshots", Vertical).display = tab == "snapshots"
+
+        self.query_one("#tab-cookies", Static).set_class(tab == "cookies", "active")
+        self.query_one("#tab-hdrs-vars", Static).set_class(tab == "hdrs", "active")
+        self.query_one("#tab-snapshots", Static).set_class(tab == "snapshots", "active")
+
+        footer = self.query_one("#state-footer", Static)
+        if tab == "cookies":
+            footer.update(
+                "[bold #e6edf3]1/2/3[/] tabs   [bold #e6edf3]a[/] add   "
+                "[bold #e6edf3]t[/] toggle   [bold #e6edf3]d[/] delete   "
+                "[bold #e6edf3]c[/] clear   [bold #e6edf3]esc[/] close"
+            )
+            self.query_one("#cookies-table", DataTable).focus()
+        elif tab == "hdrs":
+            footer.update(
+                "[bold #e6edf3]1/2/3[/] tabs   [bold #e6edf3]a[/] add   "
+                "[bold #e6edf3]t[/] toggle hdr   [bold #e6edf3]d[/] delete   "
+                "[bold #e6edf3]tab[/] switch table   [bold #e6edf3]esc[/] close"
+            )
+            self.query_one("#headers-table", DataTable).focus()
+        else:
+            footer.update(
+                "[bold #e6edf3]1/2/3[/] tabs   [bold #e6edf3]a[/] save as   "
+                "[bold #e6edf3]r[/] restore   [bold #e6edf3]d[/] delete   "
+                "[bold #e6edf3]esc[/] close"
+            )
+            self.query_one("#snapshots-table", DataTable).focus()
 
     def _refresh_all_tables(self) -> None:
         ct = self.query_one("#cookies-table", DataTable)
@@ -138,200 +170,223 @@ class StateDrawerModal(ModalScreen[bool]):
         st.clear()
         for snap_name in self._storage.list_snapshots():
             try:
-                snap = self._storage.load_snapshot(snap_name)
-                created = snap.created_at
+                created = self._storage.load_snapshot(snap_name).created_at
             except Exception:
                 created = "-"
             st.add_row(snap_name, created, key=snap_name)
 
+    def _set_status(self, text: str) -> None:
+        self.query_one("#state-status", Static).update(text)
+
+    def on_click(self, event: events.Click) -> None:
+        wid = event.widget.id if event.widget is not None else None
+        if wid == "tab-cookies":
+            self._apply_tab("cookies")
+        elif wid == "tab-hdrs-vars":
+            self._apply_tab("hdrs")
+        elif wid == "tab-snapshots":
+            self._apply_tab("snapshots")
+
     @on(DataTable.RowHighlighted, "#cookies-table")
     def _on_cookie_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        if event.row_key.value is None:
-            return
-        idx = int(event.row_key.value)
-        if 0 <= idx < len(self._manager.state.cookies):
-            self._selected_cookie_idx = idx
-            c = self._manager.state.cookies[idx]
-            self.query_one("#cookie-domain", Input).value = c.domain
-            self.query_one("#cookie-name", Input).value = c.name
-            self.query_one("#cookie-value", Input).value = c.value
-            self.query_one("#cookie-path", Input).value = c.path
-            self.query_one("#cookie-httponly", Checkbox).value = c.http_only
-            self.query_one("#cookie-secure", Checkbox).value = c.secure
+        if event.row_key.value is not None:
+            self._selected_cookie_idx = int(event.row_key.value)
 
     @on(DataTable.RowHighlighted, "#headers-table")
     def _on_header_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        if event.row_key.value is None:
-            return
-        key = str(event.row_key.value)
-        self._selected_header_key = key
-        if key in self._manager.state.persistent_headers:
-            self.query_one("#state-hdr-name", Input).value = key
-            self.query_one("#state-hdr-val", Input).value = self._manager.state.persistent_headers[
-                key
-            ].value
+        if event.row_key.value is not None:
+            self._selected_header_key = str(event.row_key.value)
 
     @on(DataTable.RowHighlighted, "#vars-table")
     def _on_var_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        if event.row_key.value is None:
-            return
-        key = str(event.row_key.value)
-        self._selected_var_key = key
-        if key in self._manager.state.variables:
-            self.query_one("#state-var-name", Input).value = key
-            self.query_one("#state-var-val", Input).value = self._manager.state.variables[key]
+        if event.row_key.value is not None:
+            self._selected_var_key = str(event.row_key.value)
 
     @on(DataTable.RowHighlighted, "#snapshots-table")
     def _on_snapshot_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.row_key.value is not None:
             self._selected_snapshot = str(event.row_key.value)
 
-    @on(Button.Pressed, "#cookie-add-btn")
-    def _on_cookie_add(self) -> None:
-        domain = self.query_one("#cookie-domain", Input).value.strip() or "localhost"
-        name = self.query_one("#cookie-name", Input).value.strip()
-        value = self.query_one("#cookie-value", Input).value
-        path = self.query_one("#cookie-path", Input).value.strip() or "/"
-        http_only = self.query_one("#cookie-httponly", Checkbox).value
-        secure = self.query_one("#cookie-secure", Checkbox).value
-        if not name:
-            self.app.notify("Cookie name is required", severity="warning")
+    @on(Input.Submitted, "#cookie-input")
+    def _on_cookie_submitted(self, event: Input.Submitted) -> None:
+        tokens = event.value.strip().split()
+        if not tokens:
             return
+        # Support either: `domain name=value [flags...]` or `name=value [flags...]`
+        flags = {t.lower() for t in tokens}
+        core = [t for t in tokens if t.lower() not in {"httponly", "secure"}]
+        domain = "localhost"
+        kv = ""
+        if len(core) == 1 and "=" in core[0]:
+            kv = core[0]
+        elif len(core) >= 2 and "=" in core[1]:
+            domain, kv = core[0], core[1]
+        else:
+            self._set_status("Format: domain name=value [httponly] [secure]")
+            return
+
+        name, value = kv.split("=", 1)
+        if not name.strip():
+            self._set_status("Cookie name is required.")
+            return
+
         self._manager.add_or_update_cookie(
             CookieEntry(
                 domain=domain,
-                name=name,
-                value=value,
-                path=path,
-                http_only=http_only,
-                secure=secure,
+                name=name.strip(),
+                value=value.strip(),
+                http_only="httponly" in flags,
+                secure="secure" in flags,
                 enabled=True,
             )
         )
+        event.input.value = ""
         self._dirty = True
         self._refresh_all_tables()
+        self._set_status(f"Saved cookie {name.strip()}")
+        self.query_one("#cookies-table", DataTable).focus()
 
-    @on(Button.Pressed, "#cookie-toggle-btn")
-    def _on_cookie_toggle(self) -> None:
-        idx = self._resolve_cookie_index()
-        if idx is None:
+    @on(Input.Submitted, "#state-kv-input")
+    def _on_kv_submitted(self, event: Input.Submitted) -> None:
+        raw = event.value.strip()
+        if not raw:
             return
-        self._manager.toggle_cookie(idx)
-        self._dirty = True
-        self._refresh_all_tables()
-
-    @on(Button.Pressed, "#cookie-del-btn")
-    def _on_cookie_delete(self) -> None:
-        idx = self._resolve_cookie_index()
-        if idx is None:
+        if ":" in raw:
+            name, val = raw.split(":", 1)
+            if not name.strip():
+                self._set_status("Header name is required.")
+                return
+            self._manager.set_header(name.strip(), val.strip(), enabled=True)
+            self._set_status(f"Set persistent header {name.strip()}")
+        elif "=" in raw:
+            name, val = raw.split("=", 1)
+            if not name.strip():
+                self._set_status("Variable name is required.")
+                return
+            self._manager.set_variable(name.strip(), val.strip())
+            self._set_status(f"Set variable {name.strip()}")
+        else:
+            self._set_status("Use 'Header: Value' or 'var=value'.")
             return
-        self._manager.delete_cookie(idx)
-        self._selected_cookie_idx = None
+
+        event.input.value = ""
         self._dirty = True
         self._refresh_all_tables()
 
-    @on(Button.Pressed, "#cookie-clear-btn")
-    def _on_cookie_clear(self) -> None:
-        self._manager.clear_cookies()
-        self._selected_cookie_idx = None
-        self._dirty = True
+    @on(Input.Submitted, "#snap-name")
+    def _on_snapshot_submitted(self, event: Input.Submitted) -> None:
+        name = event.value.strip()
+        if not name:
+            self._set_status("Snapshot name is required.")
+            return
+        path = self._storage.save_snapshot(name, self._manager.state)
+        self._selected_snapshot = path.stem
+        event.input.value = ""
         self._refresh_all_tables()
+        self._set_status(f"Saved snapshot '{path.stem}' (0600)")
+        self.query_one("#snapshots-table", DataTable).focus()
 
     def _resolve_cookie_index(self) -> int | None:
         if self._selected_cookie_idx is not None and 0 <= self._selected_cookie_idx < len(
             self._manager.state.cookies
         ):
             return self._selected_cookie_idx
-        if self._manager.state.cookies:
-            return 0
-        return None
+        return 0 if self._manager.state.cookies else None
 
-    @on(Button.Pressed, "#state-hdr-set-btn")
-    def _on_header_set(self) -> None:
-        name = self.query_one("#state-hdr-name", Input).value.strip()
-        val = self.query_one("#state-hdr-val", Input).value
-        if not name:
-            self.app.notify("Header name is required", severity="warning")
-            return
-        self._manager.set_header(name, val, enabled=True)
-        self._dirty = True
-        self._refresh_all_tables()
+    def action_tab_cookies(self) -> None:
+        self._apply_tab("cookies")
 
-    @on(Button.Pressed, "#state-hdr-tog-btn")
-    def _on_header_toggle(self) -> None:
-        key = self._selected_header_key or self.query_one("#state-hdr-name", Input).value.strip()
-        if key in self._manager.state.persistent_headers:
-            self._manager.toggle_header(key)
+    def action_tab_hdrs(self) -> None:
+        self._apply_tab("hdrs")
+
+    def action_tab_snapshots(self) -> None:
+        self._apply_tab("snapshots")
+
+    def action_focus_input(self) -> None:
+        if self._active_tab == "cookies":
+            self.query_one("#cookie-input", Input).focus()
+        elif self._active_tab == "hdrs":
+            self.query_one("#state-kv-input", Input).focus()
+        else:
+            self.query_one("#snap-name", Input).focus()
+
+    def action_toggle_item(self) -> None:
+        if self._active_tab == "cookies":
+            idx = self._resolve_cookie_index()
+            if idx is not None:
+                state = self._manager.toggle_cookie(idx)
+                self._dirty = True
+                self._refresh_all_tables()
+                self._set_status(f"Cookie {'enabled' if state else 'disabled'}")
+        elif self._active_tab == "hdrs":
+            key = self._selected_header_key or next(
+                iter(self._manager.state.persistent_headers), None
+            )
+            if key and key in self._manager.state.persistent_headers:
+                state = self._manager.toggle_header(key)
+                self._dirty = True
+                self._refresh_all_tables()
+                self._set_status(f"Header '{key}' {'enabled' if state else 'disabled'}")
+
+    def action_delete_item(self) -> None:
+        if self._active_tab == "cookies":
+            idx = self._resolve_cookie_index()
+            if idx is not None:
+                self._manager.delete_cookie(idx)
+                self._selected_cookie_idx = None
+                self._dirty = True
+                self._refresh_all_tables()
+                self._set_status("Deleted cookie")
+        elif self._active_tab == "hdrs":
+            if isinstance(self.focused, DataTable) and self.focused.id == "vars-table":
+                key = self._selected_var_key or next(iter(self._manager.state.variables), None)
+                if key and key in self._manager.state.variables:
+                    self._manager.delete_variable(key)
+                    self._selected_var_key = None
+                    self._dirty = True
+                    self._refresh_all_tables()
+                    self._set_status(f"Deleted variable '{key}'")
+            else:
+                key = self._selected_header_key or next(
+                    iter(self._manager.state.persistent_headers), None
+                )
+                if key and key in self._manager.state.persistent_headers:
+                    self._manager.delete_header(key)
+                    self._selected_header_key = None
+                    self._dirty = True
+                    self._refresh_all_tables()
+                    self._set_status(f"Deleted header '{key}'")
+        else:
+            name = self._selected_snapshot or next(iter(self._storage.list_snapshots()), None)
+            if name:
+                self._storage.delete_snapshot(name)
+                self._selected_snapshot = None
+                self._refresh_all_tables()
+                self._set_status(f"Deleted snapshot '{name}'")
+
+    def action_clear_cookies(self) -> None:
+        if self._active_tab == "cookies":
+            self._manager.clear_cookies()
+            self._selected_cookie_idx = None
             self._dirty = True
             self._refresh_all_tables()
+            self._set_status("Cleared all cookies")
 
-    @on(Button.Pressed, "#state-hdr-del-btn")
-    def _on_header_delete(self) -> None:
-        key = self._selected_header_key or self.query_one("#state-hdr-name", Input).value.strip()
-        if key in self._manager.state.persistent_headers:
-            self._manager.delete_header(key)
-            self._selected_header_key = None
-            self._dirty = True
-            self._refresh_all_tables()
-
-    @on(Button.Pressed, "#state-var-set-btn")
-    def _on_var_set(self) -> None:
-        name = self.query_one("#state-var-name", Input).value.strip()
-        val = self.query_one("#state-var-val", Input).value
-        if not name:
-            self.app.notify("Variable name is required", severity="warning")
+    def action_restore_snapshot(self) -> None:
+        if self._active_tab != "snapshots":
             return
-        self._manager.set_variable(name, val)
-        self._dirty = True
-        self._refresh_all_tables()
-
-    @on(Button.Pressed, "#state-var-del-btn")
-    def _on_var_delete(self) -> None:
-        key = self._selected_var_key or self.query_one("#state-var-name", Input).value.strip()
-        if key in self._manager.state.variables:
-            self._manager.delete_variable(key)
-            self._selected_var_key = None
-            self._dirty = True
-            self._refresh_all_tables()
-
-    @on(Button.Pressed, "#snap-save-btn")
-    def _on_snapshot_save(self) -> None:
-        name = self.query_one("#snap-name", Input).value.strip()
-        if not name:
-            self.app.notify("Enter a snapshot name", severity="warning")
-            return
-        path = self._storage.save_snapshot(name, self._manager.state)
-        self._selected_snapshot = path.stem
-        self._refresh_all_tables()
-        self.app.notify(f"Saved snapshot '{path.stem}' (0600)", title="Snapshot Saved")
-
-    @on(Button.Pressed, "#snap-restore-btn")
-    def _on_snapshot_restore(self) -> None:
-        name = self._selected_snapshot or self.query_one("#snap-name", Input).value.strip()
+        name = self._selected_snapshot or next(iter(self._storage.list_snapshots()), None)
         if not name:
             return
         try:
             snap = self._storage.load_snapshot(name)
         except OSError:
-            self.app.notify(f"Snapshot '{name}' not found", severity="error")
+            self._set_status(f"Snapshot '{name}' not found")
             return
         self._manager.replace_state(snap.state)
         self._dirty = True
         self._refresh_all_tables()
-        self.app.notify(f"Restored snapshot '{snap.name}'", title="Snapshot Restored")
-
-    @on(Button.Pressed, "#snap-del-btn")
-    def _on_snapshot_delete(self) -> None:
-        name = self._selected_snapshot or self.query_one("#snap-name", Input).value.strip()
-        if not name:
-            return
-        self._storage.delete_snapshot(name)
-        self._selected_snapshot = None
-        self._refresh_all_tables()
-
-    @on(Button.Pressed, "#state-close-btn")
-    def _on_close_btn(self) -> None:
-        self.dismiss(self._dirty)
+        self._set_status(f"Restored snapshot '{snap.name}'")
 
     def action_close(self) -> None:
         self.dismiss(self._dirty)

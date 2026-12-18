@@ -3,6 +3,7 @@
 from httpchat.ui.modals.body_editor import BodyEditorModal
 from httpchat.ui.modals.export_modal import ExportAction, ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
+from httpchat.ui.modals.help_modal import HelpModal
 from httpchat.ui.modals.inspect_modal import (
     DiffModal,
     InspectModal,
@@ -18,6 +19,7 @@ __all__ = [
     "ExportAction",
     "ExportModal",
     "FilePickerModal",
+    "HelpModal",
     "InspectModal",
     "SearchModal",
     "StateDrawerModal",

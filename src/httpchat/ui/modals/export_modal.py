@@ -1,4 +1,4 @@
-"""Export and sequential Replay modal (Ctrl+E)."""
+"""Minimalist Export and Replay modal (Ctrl+E)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from textual import on
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Input, Label, Select, Static
+from textual.widgets import Input, Static
 
 
 @dataclass(frozen=True)
@@ -26,90 +26,137 @@ class ExportAction:
 
 
 class ExportModal(ModalScreen[ExportAction | None]):
-    """Modal for exporting the session transcript or replaying it against a host."""
+    """Keyboard-first modal for exporting transcripts or replaying requests."""
 
     BINDINGS = [
         Binding("escape", "cancel", "Cancel", priority=True),
+        Binding("tab", "cycle_format", "Format", priority=True),
+        Binding("ctrl+m", "toggle_mask", "Mask", priority=True),
+        Binding("1", "mode_md", "Markdown", show=False),
+        Binding("2", "mode_http", ".http", show=False),
+        Binding("3", "mode_jsonl", "JSONL", show=False),
+        Binding("4", "mode_replay", "Replay", show=False),
+        Binding("m", "toggle_mask", "Mask", show=False),
+        Binding("ctrl+enter", "execute", "Execute", priority=True),
     ]
 
-    def __init__(self, session_id: str, base_url: str = "") -> None:
+    def __init__(
+        self,
+        session_id: str,
+        base_url: str = "",
+        initial_mode: Literal["md", "http", "jsonl", "replay"] = "md",
+    ) -> None:
         super().__init__()
         self._session_id = session_id
         self._base_url = base_url
+        self._mode: Literal["md", "http", "jsonl", "replay"] = initial_mode
+        self._mask_secrets = True
 
     def compose(self) -> ComposeResult:
         default_path = str(Path.cwd() / f"{self._session_id}.md")
         with Vertical(id="export-dialog", classes="modal-dialog"):
-            yield Label("Export or Replay Session", classes="modal-title")
-            yield Select(
-                [
-                    ("Markdown Report (.md)", "md"),
-                    ("REST Client (.http)", "http"),
-                    ("JSONL Transcript (.jsonl)", "jsonl"),
-                    ("Replay Session Requests", "replay"),
-                ],
-                value="md",
-                allow_blank=False,
-                id="export-mode-select",
-            )
-            yield Checkbox(
-                "Mask sensitive headers & cookies",
-                value=True,
-                id="export-mask-cb",
-            )
-            yield Static("Destination File Path (for Export):", classes="section-subtitle")
-            yield Input(value=default_path, id="export-path-input")
+            yield Static("Export or Replay Session", classes="modal-title")
+            with Horizontal(classes="modal-bar"):
+                yield Static("[1] md", id="exp-md", classes="modal-tab active")
+                yield Static("[2] http", id="exp-http", classes="modal-tab")
+                yield Static("[3] jsonl", id="exp-jsonl", classes="modal-tab")
+                yield Static("[4] replay", id="exp-replay", classes="modal-tab")
+                yield Static("mask: on", id="exp-mask", classes="modal-tab")
+            yield Static("output file:", id="export-field-label", classes="section-label")
+            with Horizontal(classes="modal-input-row"):
+                yield Static("> ", classes="modal-sigil")
+                yield Input(value=default_path, id="export-path-input", classes="modal-input")
             yield Static(
-                "Target Base URL Override (optional, for Replay):",
-                classes="section-subtitle",
+                "[bold #e6edf3]tab/1-4[/] format   [bold #e6edf3]^m[/] mask   "
+                "[bold #e6edf3]enter[/] execute   [bold #e6edf3]esc[/] cancel",
+                classes="modal-footer",
             )
-            yield Input(
-                value=self._base_url,
-                placeholder="https://staging.example.com (leave blank to use original URLs)",
-                id="replay-base-input",
-            )
-            with Horizontal(classes="modal-actions"):
-                yield Button("Execute", id="export-exec-btn", variant="primary")
-                yield Button("Cancel [Esc]", id="export-cancel-btn")
 
-    @on(Select.Changed, "#export-mode-select")
-    def _on_mode_changed(self, event: Select.Changed) -> None:
-        val = str(event.value)
-        if val in {"md", "http", "jsonl"}:
-            path_inp = self.query_one("#export-path-input", Input)
-            cur = Path(path_inp.value or f"{self._session_id}.{val}")
-            path_inp.value = str(cur.with_suffix(f".{val}"))
+    def on_mount(self) -> None:
+        self._set_mode(self._mode)
+        self.query_one("#export-path-input", Input).focus()
 
-    @on(Button.Pressed, "#export-exec-btn")
-    def _on_exec_pressed(self) -> None:
-        mode = str(self.query_one("#export-mode-select", Select).value)
-        mask = self.query_one("#export-mask-cb", Checkbox).value
-        out_path = self.query_one("#export-path-input", Input).value.strip()
-        replay_base = self.query_one("#replay-base-input", Input).value.strip()
+    def _set_mode(self, mode: Literal["md", "http", "jsonl", "replay"]) -> None:
+        self._mode = mode
+        self.query_one("#exp-md", Static).set_class(mode == "md", "active")
+        self.query_one("#exp-http", Static).set_class(mode == "http", "active")
+        self.query_one("#exp-jsonl", Static).set_class(mode == "jsonl", "active")
+        self.query_one("#exp-replay", Static).set_class(mode == "replay", "active")
 
+        inp = self.query_one("#export-path-input", Input)
+        label = self.query_one("#export-field-label", Static)
         if mode == "replay":
-            self.dismiss(ExportAction(kind="replay", base_url_override=replay_base))
-            return
+            label.update("target base url override (blank = original):")
+            inp.value = self._base_url
+        else:
+            label.update("output file:")
+            cur = (
+                Path(inp.value) if inp.value.strip() else Path.cwd() / f"{self._session_id}.{mode}"
+            )
+            if cur.suffix in {".md", ".http", ".jsonl"}:
+                inp.value = str(cur.with_suffix(f".{mode}"))
+            else:
+                inp.value = str(Path.cwd() / f"{self._session_id}.{mode}")
 
-        if not out_path:
+    def on_click(self, event: events.Click) -> None:
+        wid = event.widget.id if event.widget is not None else None
+        if wid == "exp-md":
+            self._set_mode("md")
+        elif wid == "exp-http":
+            self._set_mode("http")
+        elif wid == "exp-jsonl":
+            self._set_mode("jsonl")
+        elif wid == "exp-replay":
+            self._set_mode("replay")
+        elif wid == "exp-mask":
+            self.action_toggle_mask()
+
+    def action_cycle_format(self) -> None:
+        order: tuple[Literal["md", "http", "jsonl", "replay"], ...] = (
+            "md",
+            "http",
+            "jsonl",
+            "replay",
+        )
+        idx = order.index(self._mode)
+        self._set_mode(order[(idx + 1) % len(order)])
+
+    def action_mode_md(self) -> None:
+        self._set_mode("md")
+
+    def action_mode_http(self) -> None:
+        self._set_mode("http")
+
+    def action_mode_jsonl(self) -> None:
+        self._set_mode("jsonl")
+
+    def action_mode_replay(self) -> None:
+        self._set_mode("replay")
+
+    def action_toggle_mask(self) -> None:
+        self._mask_secrets = not self._mask_secrets
+        self.query_one("#exp-mask", Static).update(f"mask: {'on' if self._mask_secrets else 'off'}")
+
+    @on(Input.Submitted, "#export-path-input")
+    def _on_submitted(self) -> None:
+        self.action_execute()
+
+    def action_execute(self) -> None:
+        val = self.query_one("#export-path-input", Input).value.strip()
+        if self._mode == "replay":
+            self.dismiss(ExportAction(kind="replay", base_url_override=val))
+            return
+        if not val:
             self.app.notify("Output file path is required", severity="warning")
             return
-
-        fmt: Literal["md", "http", "jsonl"] = (
-            "http" if mode == "http" else ("jsonl" if mode == "jsonl" else "md")
-        )
         self.dismiss(
             ExportAction(
                 kind="export",
-                format=fmt,
-                mask_secrets=mask,
-                output_path=out_path,
+                format=self._mode,
+                mask_secrets=self._mask_secrets,
+                output_path=val,
             )
         )
-
-    @on(Button.Pressed, "#export-cancel-btn")
-    def _on_cancel_pressed(self) -> None:
-        self.dismiss(None)
 
     def action_cancel(self) -> None:
         self.dismiss(None)

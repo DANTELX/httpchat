@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -10,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from httpchat.autocomplete import suggest_header_names, suggest_header_values
+from httpchat.http_engine.raw_http import format_bytes
 from httpchat.models import BodyMode, MultipartPart, RequestBody
 
 HTTP_METHOD_LIST: tuple[str, ...] = (
@@ -30,16 +32,16 @@ CommandKind = Literal[
     "open_state",
     "open_search",
     "open_export",
-    "toggle_gui",
+    "open_help",
     "toggle_preview_format",
-    "help",
+    "toggle_autosave",
     "noop",
     "error",
 ]
 
 
 class RequestDraft(BaseModel):
-    """Mutable HTTP request draft built incrementally from prompt commands or form inputs."""
+    """Mutable HTTP request draft built incrementally from prompt commands."""
 
     method: str = "GET"
     url: str = ""
@@ -99,28 +101,44 @@ SLASH_COMMANDS: tuple[CommandSpec, ...] = (
     ),
     CommandSpec("/unheader", ("/rmh",), "/unheader <Name>", "Remove a header from the draft"),
     CommandSpec("/json", (), "/json [payload]", "Set JSON body inline or open multiline editor"),
-    CommandSpec("/form", (), "/form [a=1&b=2]", "Set Form URL-Encoded body"),
-    CommandSpec("/raw", (), "/raw [text]", "Set Raw Text body"),
-    CommandSpec("/body", (), "/body [clear]", "Open multiline body editor or clear body"),
+    CommandSpec("/form", (), "/form [a=1&b=2]", "Set Form URL-Encoded body or open editor"),
+    CommandSpec("/raw", (), "/raw [text]", "Set Raw Text body or open editor"),
+    CommandSpec("/body", (), "/body [edit|clear]", "Open multiline body editor or clear body"),
     CommandSpec(
         "/file",
         (),
         "/file [path]",
-        "Attach a file for multipart upload (opens picker if omitted)",
+        "Attach multipart file (Tab autocompletes paths; blank opens picker)",
     ),
     CommandSpec(
         "/binary",
         (),
         "/binary [path]",
-        "Set binary file payload (opens picker if omitted)",
+        "Set binary payload (Tab autocompletes paths; blank opens picker)",
     ),
     CommandSpec("/curl", (), "/curl", "Toggle draft preview between Raw HTTP and curl"),
     CommandSpec("/clear", ("/reset",), "/clear", "Reset current request draft"),
-    CommandSpec("/gui", ("/composer",), "/gui", "Toggle between Command Prompt and Form Composer"),
-    CommandSpec("/state", ("/cookies",), "/state", "Open Session State & Cookie drawer (Ctrl+S)"),
-    CommandSpec("/search", (), "/search", "Search session history (Ctrl+F)"),
-    CommandSpec("/export", (), "/export", "Export or replay session (Ctrl+E)"),
-    CommandSpec("/help", ("/?",), "/help", "Show available prompt commands"),
+    CommandSpec(
+        "/state",
+        ("/cookies",),
+        "/state [cookies|headers|snapshots]",
+        "Open Session State, Cookies & Snapshots drawer (Ctrl+S)",
+    ),
+    CommandSpec("/search", (), "/search", "Search current or saved sessions (Ctrl+F)"),
+    CommandSpec(
+        "/export",
+        (),
+        "/export [md|http|jsonl|replay]",
+        "Export session or replay requests (Ctrl+E)",
+    ),
+    CommandSpec(
+        "/autosave",
+        ("/save",),
+        "/autosave [pause|resume]",
+        "Toggle, pause, or resume automatic session saving",
+    ),
+    CommandSpec("/help", ("/?",), "/help", "Open command reference and shortcuts"),
+    CommandSpec("/keys", ("/shortcuts", "/bindings"), "/keys", "Show all keyboard shortcuts"),
 )
 
 _ALIAS_MAP: dict[str, str] = {}
@@ -128,6 +146,27 @@ for _spec in SLASH_COMMANDS:
     _ALIAS_MAP[_spec.name] = _spec.name
     for _alias in _spec.aliases:
         _ALIAS_MAP[_alias] = _spec.name
+
+_STATE_TARGETS: dict[str, str] = {
+    "cookies": "cookies",
+    "cookie": "cookies",
+    "headers": "hdrs",
+    "header": "hdrs",
+    "vars": "hdrs",
+    "snapshots": "snapshots",
+    "snapshot": "snapshots",
+}
+
+_EXPORT_TARGETS: tuple[str, ...] = ("md", "http", "jsonl", "replay")
+
+_AUTOSAVE_TARGETS: dict[str, str] = {
+    "pause": "pause",
+    "off": "pause",
+    "stop": "pause",
+    "resume": "resume",
+    "on": "resume",
+    "start": "resume",
+}
 
 
 @dataclass(frozen=True)
@@ -138,6 +177,8 @@ class CommandResult:
     message: str = ""
     file_mode: Literal["multipart", "binary"] = "multipart"
     initial_body_mode: BodyMode | None = None
+    help_tab: Literal["commands", "shortcuts"] = "commands"
+    subtarget: str = ""
 
 
 @dataclass(frozen=True)
@@ -167,7 +208,6 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
     if not line:
         return CommandResult(kind="noop", message="Type /send or press Ctrl+Enter to send.")
 
-    # Direct HTTP shorthand: e.g. `POST /login {"user":"alice"}` or `GET /users`
     if not line.startswith("/"):
         shorthand = _parse_method_shorthand(line)
         if shorthand is not None:
@@ -179,6 +219,8 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
                     draft.body = RequestBody(mode=BodyMode.JSON, content=inline_body)
                 else:
                     draft.body = RequestBody(mode=BodyMode.RAW, content=inline_body)
+            elif method in {"GET", "HEAD"}:
+                draft.body = RequestBody(mode=BodyMode.NONE)
             return CommandResult(
                 kind="draft_updated",
                 message=f"Draft set to {draft.method} {draft.url}",
@@ -255,7 +297,6 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
             return CommandResult(
                 kind="open_body_editor",
                 initial_body_mode=BodyMode.JSON,
-                message="Opened multiline JSON body editor",
             )
         draft.body = RequestBody(mode=BodyMode.JSON, content=arg)
         return CommandResult(kind="draft_updated", message="Updated JSON body")
@@ -265,7 +306,6 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
             return CommandResult(
                 kind="open_body_editor",
                 initial_body_mode=BodyMode.FORM,
-                message="Opened multiline Form body editor",
             )
         draft.body = RequestBody(mode=BodyMode.FORM, content=arg)
         return CommandResult(kind="draft_updated", message="Updated Form URL-Encoded body")
@@ -275,7 +315,6 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
             return CommandResult(
                 kind="open_body_editor",
                 initial_body_mode=BodyMode.RAW,
-                message="Opened multiline Raw body editor",
             )
         draft.body = RequestBody(mode=BodyMode.RAW, content=arg)
         return CommandResult(kind="draft_updated", message="Updated Raw body")
@@ -284,14 +323,13 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         if arg.lower() == "clear":
             draft.body = RequestBody(mode=BodyMode.NONE)
             return CommandResult(kind="draft_updated", message="Cleared request body")
-        return CommandResult(kind="open_body_editor", message="Opened multiline body editor")
+        return CommandResult(kind="open_body_editor")
 
     if canonical == "/file":
         if not arg:
             return CommandResult(
                 kind="open_file_picker",
                 file_mode="multipart",
-                message="Select file to attach to multipart body",
             )
         path = Path(arg).expanduser()
         guessed, _ = mimetypes.guess_type(path.name)
@@ -312,7 +350,6 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
             return CommandResult(
                 kind="open_file_picker",
                 file_mode="binary",
-                message="Select binary file payload",
             )
         path = Path(arg).expanduser()
         draft.body = RequestBody(mode=BodyMode.BINARY, file_path=str(path))
@@ -325,35 +362,125 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
     if canonical == "/curl":
         return CommandResult(kind="toggle_preview_format")
 
-    if canonical == "/gui":
-        return CommandResult(kind="toggle_gui")
-
     if canonical == "/state":
-        return CommandResult(kind="open_state")
+        sub = _STATE_TARGETS.get(arg.lower(), "cookies") if arg else "cookies"
+        return CommandResult(kind="open_state", subtarget=sub)
 
     if canonical == "/search":
         return CommandResult(kind="open_search")
 
     if canonical == "/export":
-        return CommandResult(kind="open_export")
+        sub = arg.lower() if arg.lower() in _EXPORT_TARGETS else ""
+        return CommandResult(kind="open_export", subtarget=sub)
+
+    if canonical == "/autosave":
+        if not arg:
+            return CommandResult(kind="toggle_autosave", subtarget="toggle")
+        action_target = _AUTOSAVE_TARGETS.get(arg.lower())
+        if action_target is None:
+            return CommandResult(kind="error", message="Usage: /autosave [pause|resume]")
+        return CommandResult(kind="toggle_autosave", subtarget=action_target)
 
     if canonical == "/help":
-        summary = "Commands: " + "  ".join(spec.usage for spec in SLASH_COMMANDS[:10])
-        return CommandResult(kind="help", message=summary)
+        return CommandResult(kind="open_help", help_tab="commands")
+
+    if canonical == "/keys":
+        return CommandResult(kind="open_help", help_tab="shortcuts")
 
     return CommandResult(kind="error", message=f"Unhandled command: {canonical}")
+
+
+def _suggest_paths(cmd_raw: str, arg_raw: str, limit: int = 8) -> list[PromptSuggestion]:
+    """Suggest filesystem directories and files for /file and /binary."""
+    typed = arg_raw.strip()
+    if not typed:
+        scan_dir = Path.cwd()
+        dir_prefix = ""
+        name_prefix = ""
+    elif typed == "~":
+        scan_dir = Path.home()
+        dir_prefix = "~/"
+        name_prefix = ""
+    elif "/" in typed:
+        idx = typed.rfind("/")
+        dir_prefix = typed[: idx + 1]
+        name_prefix = typed[idx + 1 :]
+        scan_dir = Path(dir_prefix).expanduser()
+    else:
+        scan_dir = Path.cwd()
+        dir_prefix = ""
+        name_prefix = typed
+
+    try:
+        if not scan_dir.is_dir():
+            return []
+        entries = list(scan_dir.iterdir())
+    except OSError:
+        return []
+
+    show_hidden = name_prefix.startswith(".")
+    q_lower = name_prefix.lower()
+
+    matched: list[tuple[int, bool, str, PromptSuggestion]] = []
+    for entry in entries:
+        name = entry.name
+        if not show_hidden and name.startswith("."):
+            continue
+        n_lower = name.lower()
+        if q_lower:
+            if n_lower.startswith(q_lower):
+                rank = 0
+            elif q_lower in n_lower:
+                rank = 1
+            else:
+                continue
+        else:
+            rank = 0
+
+        try:
+            is_dir = entry.is_dir()
+        except OSError:
+            continue
+
+        if is_dir:
+            display = f"{name}/"
+            insert = f"{cmd_raw} {dir_prefix}{name}/"
+            desc = "directory"
+        else:
+            display = name
+            insert = f"{cmd_raw} {dir_prefix}{name}"
+            try:
+                size = entry.stat().st_size
+                size_str = format_bytes(size)
+            except OSError:
+                size_str = "?"
+            mime, _ = mimetypes.guess_type(name)
+            desc = f"{size_str} · {mime or 'binary'}"
+
+        matched.append(
+            (
+                rank,
+                not is_dir,
+                n_lower,
+                PromptSuggestion(insert_text=insert, display=display, description=desc),
+            )
+        )
+
+    matched.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in matched[:limit]]
 
 
 def suggest_prompt_completions(
     raw_input: str,
     draft: RequestDraft,
-    limit: int = 6,
+    limit: int = 8,
+    recent_urls: Sequence[str] | None = None,
 ) -> list[PromptSuggestion]:
     """Return context-aware autocomplete suggestions for the command prompt."""
     if not raw_input.startswith("/"):
         return []
 
-    # 1. Still typing the command name itself
+    # 1. Typing the command name itself
     if " " not in raw_input:
         q = raw_input.lower()
         scored: list[tuple[int, PromptSuggestion]] = []
@@ -434,5 +561,80 @@ def suggest_prompt_completions(
             for name, val in draft.headers
             if not q or q in name.lower()
         ][:limit]
+
+    # 5. /file & /binary -> live filesystem path completion
+    if canonical in {"/file", "/binary"}:
+        return _suggest_paths(cmd_raw, arg_raw, limit=limit)
+
+    # 6. /body subcommands
+    if canonical == "/body":
+        q = arg_raw.strip().lower()
+        opts = (
+            ("edit", "Open multiline body editor"),
+            ("clear", "Clear current request body"),
+        )
+        return [
+            PromptSuggestion(insert_text=f"{cmd_raw} {name}", display=name, description=desc)
+            for name, desc in opts
+            if not q or name.startswith(q)
+        ]
+
+    # 7. /state tabs
+    if canonical == "/state":
+        q = arg_raw.strip().lower()
+        tabs = (
+            ("cookies", "Manage session cookies"),
+            ("headers", "Manage persistent headers & variables"),
+            ("snapshots", "Save or restore named snapshots"),
+        )
+        return [
+            PromptSuggestion(insert_text=f"{cmd_raw} {name}", display=name, description=desc)
+            for name, desc in tabs
+            if not q or name.startswith(q)
+        ]
+
+    # 8. /export formats
+    if canonical == "/export":
+        q = arg_raw.strip().lower()
+        fmts = (
+            ("md", "Export session as Markdown report"),
+            ("http", "Export requests as .http file"),
+            ("jsonl", "Export replayable JSONL transcript"),
+            ("replay", "Replay recorded requests sequentially"),
+        )
+        return [
+            PromptSuggestion(insert_text=f"{cmd_raw} {name}", display=name, description=desc)
+            for name, desc in fmts
+            if not q or name.startswith(q)
+        ]
+
+    # 9. /autosave pause | resume
+    if canonical == "/autosave":
+        q = arg_raw.strip().lower()
+        actions = (
+            ("pause", "Pause automatic session saving"),
+            ("resume", "Resume automatic session saving"),
+        )
+        return [
+            PromptSuggestion(insert_text=f"{cmd_raw} {name}", display=name, description=desc)
+            for name, desc in actions
+            if not q or name.startswith(q)
+        ]
+
+    # 10. /url recent session URLs
+    if canonical == "/url" and recent_urls:
+        q = arg_raw.strip().lower()
+        seen: list[str] = []
+        for u in reversed(recent_urls):
+            if u not in seen and (not q or q in u.lower()):
+                seen.append(u)
+        return [
+            PromptSuggestion(
+                insert_text=f"{cmd_raw} {u}",
+                display=u,
+                description="Recent URL from this session",
+            )
+            for u in seen[:limit]
+        ]
 
     return []

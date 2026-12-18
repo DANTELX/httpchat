@@ -1,17 +1,18 @@
-"""Inspection and Diff modals for chat message bubbles."""
+"""Minimalist keyboard-first Inspect and Diff modals for chat bubbles."""
 
 from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
+from typing import Literal
 
 from rich.markup import escape
-from textual import on
+from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Label, Select, Static, TabbedContent, TabPane
+from textual.widgets import Static
 
 from httpchat.http_engine.curl_export import mask_header_value, to_curl
 from httpchat.models import RequestMessage, ResponseMessage
@@ -63,10 +64,13 @@ def build_bubble_diff_lines(
 
 
 class InspectModal(ModalScreen[None]):
-    """Modal showing raw HTTP wire format and curl command for a chat bubble."""
+    """Minimalist modal showing raw HTTP wire format and curl command for a bubble."""
 
     BINDINGS = [
         Binding("escape", "close", "Close", priority=True),
+        Binding("tab", "toggle_view", "Raw/curl", priority=True),
+        Binding("m", "toggle_mask", "Mask secrets", show=False),
+        Binding("y", "copy_active", "Copy", show=False),
     ]
 
     def __init__(
@@ -77,75 +81,82 @@ class InspectModal(ModalScreen[None]):
         super().__init__()
         self._message = message
         self._related_request = message if isinstance(message, RequestMessage) else related_request
+        self._view: Literal["raw", "curl"] = "raw"
         self._mask_secrets = True
 
     def compose(self) -> ComposeResult:
         with Vertical(id="inspect-dialog", classes="modal-dialog modal-wide"):
-            yield Label(
-                f"Inspect {self._message.direction.capitalize()} ({self._message.id})",
+            yield Static(
+                f"Inspect {self._message.direction} ({self._message.id})",
                 classes="modal-title",
             )
-            yield Checkbox("Mask sensitive headers", value=True, id="inspect-mask-cb")
-            with TabbedContent():
-                with (
-                    TabPane("Raw Wire Format", id="tab-raw"),
-                    VerticalScroll(classes="inspect-scroll"),
-                ):
-                    yield Static("", id="inspect-raw-text", markup=False)
-                with (
-                    TabPane("curl Command", id="tab-curl"),
-                    VerticalScroll(classes="inspect-scroll"),
-                ):
-                    yield Static("", id="inspect-curl-text", markup=False)
-            with Horizontal(classes="modal-actions"):
-                yield Button("Copy curl", id="inspect-copy-curl-btn", variant="primary")
-                yield Button("Copy Raw", id="inspect-copy-raw-btn")
-                yield Button("Close [Esc]", id="inspect-close-btn")
+            with Horizontal(classes="modal-bar"):
+                yield Static("[raw]", id="inspect-tab-raw", classes="modal-tab active")
+                yield Static("[curl]", id="inspect-tab-curl", classes="modal-tab")
+                yield Static("", id="inspect-mask-state", classes="modal-tab")
+            with VerticalScroll(classes="modal-scroll"):
+                yield Static("", id="inspect-content-text", markup=False)
+            yield Static(
+                "[bold #e6edf3]tab[/] raw/curl   [bold #e6edf3]m[/] toggle mask   "
+                "[bold #e6edf3]y[/] copy   [bold #e6edf3]esc[/] close",
+                classes="modal-footer",
+            )
 
     def on_mount(self) -> None:
-        self._render_views()
+        self._render_view()
 
-    def _current_raw(self) -> str:
+    def _current_text(self) -> str:
+        if self._view == "curl":
+            if self._related_request is None:
+                return "(no associated request)"
+            return to_curl(self._related_request, mask_secrets=self._mask_secrets)
         raw = self._message.raw_http or "(no raw wire data)"
         return mask_raw_http_headers(raw) if self._mask_secrets else raw
 
-    def _current_curl(self) -> str:
-        if self._related_request is None:
-            return "(no associated request)"
-        return to_curl(self._related_request, mask_secrets=self._mask_secrets)
+    def _render_view(self) -> None:
+        self.query_one("#inspect-tab-raw", Static).set_class(self._view == "raw", "active")
+        self.query_one("#inspect-tab-curl", Static).set_class(self._view == "curl", "active")
+        self.query_one("#inspect-mask-state", Static).update(
+            f"secrets: {'masked' if self._mask_secrets else 'visible'}"
+        )
+        self.query_one("#inspect-content-text", Static).update(self._current_text())
 
-    def _render_views(self) -> None:
-        self.query_one("#inspect-raw-text", Static).update(self._current_raw())
-        self.query_one("#inspect-curl-text", Static).update(self._current_curl())
+    def on_click(self, event: events.Click) -> None:
+        wid = event.widget.id if event.widget is not None else None
+        if wid == "inspect-tab-raw":
+            self._view = "raw"
+            self._render_view()
+        elif wid == "inspect-tab-curl":
+            self._view = "curl"
+            self._render_view()
+        elif wid == "inspect-mask-state":
+            self.action_toggle_mask()
 
-    @on(Checkbox.Changed, "#inspect-mask-cb")
-    def _on_mask_changed(self, event: Checkbox.Changed) -> None:
-        self._mask_secrets = event.value
-        self._render_views()
+    def action_toggle_view(self) -> None:
+        self._view = "curl" if self._view == "raw" else "raw"
+        self._render_view()
 
-    @on(Button.Pressed, "#inspect-copy-curl-btn")
-    def _on_copy_curl(self) -> None:
-        self.app.copy_to_clipboard(self._current_curl())
-        self.app.notify("Copied curl command to clipboard", title="Copied")
+    def action_toggle_mask(self) -> None:
+        self._mask_secrets = not self._mask_secrets
+        self._render_view()
 
-    @on(Button.Pressed, "#inspect-copy-raw-btn")
-    def _on_copy_raw(self) -> None:
-        self.app.copy_to_clipboard(self._current_raw())
-        self.app.notify("Copied raw HTTP to clipboard", title="Copied")
-
-    @on(Button.Pressed, "#inspect-close-btn")
-    def _on_close_btn(self) -> None:
-        self.dismiss(None)
+    def action_copy_active(self) -> None:
+        self.app.copy_to_clipboard(self._current_text())
+        self.app.notify(f"Copied {self._view} output to clipboard", title="Copied")
 
     def action_close(self) -> None:
         self.dismiss(None)
 
 
 class DiffModal(ModalScreen[None]):
-    """Modal comparing the raw HTTP headers & body of two bubbles."""
+    """Minimalist modal comparing raw HTTP headers & body of two bubbles."""
 
     BINDINGS = [
         Binding("escape", "close", "Close", priority=True),
+        Binding("left_square_bracket", "prev_target", "Prev", show=False),
+        Binding("right_square_bracket", "next_target", "Next", show=False),
+        Binding("n", "next_target", "Next", show=False),
+        Binding("p", "prev_target", "Prev", show=False),
     ]
 
     def __init__(
@@ -156,77 +167,71 @@ class DiffModal(ModalScreen[None]):
         super().__init__()
         self._base = base_message
         self._candidates = [m for m in candidates if m.id != base_message.id]
-        self._by_id = {m.id: m for m in self._candidates}
+        self._idx = 0
+        for idx, m in enumerate(self._candidates):
+            if m.direction == base_message.direction:
+                self._idx = idx
 
     def compose(self) -> ComposeResult:
-        options: list[tuple[str, str]] = []
-        default_id: str | None = None
-        for m in self._candidates:
-            summary = (
-                f"{m.id}: {m.method} {m.url}"
-                if isinstance(m, RequestMessage)
-                else f"{m.id}: {m.status_code} {m.reason}"
-            )
-            options.append((summary, m.id))
-            if m.direction == self._base.direction:
-                default_id = m.id
-
-        if default_id is None and options:
-            default_id = options[0][1]
-
         with Vertical(id="diff-dialog", classes="modal-dialog modal-wide"):
-            yield Label(f"Diff Bubble: {self._base.id}", classes="modal-title")
-            if options:
-                yield Select(
-                    options,
-                    value=default_id,
-                    allow_blank=False,
-                    id="diff-target-select",
-                )
-            with VerticalScroll(classes="inspect-scroll"):
+            yield Static(f"Diff {self._base.id}", classes="modal-title")
+            yield Static("", id="diff-target-bar", classes="modal-bar", markup=False)
+            with VerticalScroll(classes="modal-scroll"):
                 yield Static("", id="diff-output", markup=True)
-            with Horizontal(classes="modal-actions"):
-                yield Button("Close [Esc]", id="diff-close-btn", variant="primary")
+            yield Static(
+                "[bold #e6edf3]n/p[/] or [bold #e6edf3][ / ][/] switch target   "
+                "[bold #e6edf3]esc[/] close",
+                classes="modal-footer",
+            )
 
     def on_mount(self) -> None:
         self._render_diff()
 
-    @on(Select.Changed, "#diff-target-select")
-    def _on_target_changed(self) -> None:
-        self._render_diff()
-
     def _render_diff(self) -> None:
+        bar = self.query_one("#diff-target-bar", Static)
         output = self.query_one("#diff-output", Static)
         if not self._candidates:
+            bar.update("no other bubble to compare")
             output.update("[dim]Need at least two bubbles to diff.[/]")
             return
-        sel = self.query_one("#diff-target-select", Select).value
-        other = self._by_id.get(str(sel))
-        if other is None:
-            output.update("[dim]Select a target bubble to compare.[/]")
-            return
+
+        other = self._candidates[self._idx]
+        summary = (
+            f"{other.id}: {other.method} {other.url}"
+            if isinstance(other, RequestMessage)
+            else f"{other.id}: {other.status_code} {other.reason}"
+        )
+        bar.update(
+            f"comparing {self._base.id} ↔ {summary}  ({self._idx + 1}/{len(self._candidates)})"
+        )
 
         diff_lines = build_bubble_diff_lines(self._base, other)
         if not diff_lines:
-            output.update("[green]No differences between selected bubbles.[/]")
+            output.update("[#4ade80]No differences between selected bubbles.[/]")
             return
 
         rendered: list[str] = []
         for line in diff_lines:
             escaped = escape(line)
             if line.startswith(("+++", "---", "@@")):
-                rendered.append(f"[bold cyan]{escaped}[/]")
+                rendered.append(f"[bold #58d1eb]{escaped}[/]")
             elif line.startswith("+"):
-                rendered.append(f"[green]{escaped}[/]")
+                rendered.append(f"[#4ade80]{escaped}[/]")
             elif line.startswith("-"):
-                rendered.append(f"[red]{escaped}[/]")
+                rendered.append(f"[#f87171]{escaped}[/]")
             else:
                 rendered.append(escaped)
         output.update("\n".join(rendered))
 
-    @on(Button.Pressed, "#diff-close-btn")
-    def _on_close_btn(self) -> None:
-        self.dismiss(None)
+    def action_next_target(self) -> None:
+        if self._candidates:
+            self._idx = (self._idx + 1) % len(self._candidates)
+            self._render_diff()
+
+    def action_prev_target(self) -> None:
+        if self._candidates:
+            self._idx = (self._idx - 1) % len(self._candidates)
+            self._render_diff()
 
     def action_close(self) -> None:
         self.dismiss(None)

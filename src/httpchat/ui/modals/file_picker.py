@@ -1,4 +1,4 @@
-"""Built-in file picker modal for multipart/binary uploads and saving response payloads."""
+"""Minimalist file picker modal for uploads and saving response payloads."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, DirectoryTree, Input, Label, Static
+from textual.widgets import DirectoryTree, Input, Static
 
 
 class FilePickerModal(ModalScreen[Path | None]):
-    """Modal file browser supporting both opening files and choosing save paths."""
+    """Keyboard-first file browser for opening attachments or choosing save paths."""
 
     BINDINGS = [
         Binding("escape", "cancel", "Cancel", priority=True),
@@ -32,25 +32,32 @@ class FilePickerModal(ModalScreen[Path | None]):
         self._default_filename = default_filename
 
     def compose(self) -> ComposeResult:
-        title = "Select File to Attach" if self._mode == "open" else "Save Response Payload to Disk"
+        title = "Attach File" if self._mode == "open" else "Save Payload to Disk"
         initial_path = (
             str(self._start_dir / self._default_filename)
             if self._mode == "save" and self._default_filename
             else str(self._start_dir)
         )
         with Vertical(id="file-picker-dialog", classes="modal-dialog"):
-            yield Label(title, classes="modal-title")
+            yield Static(title, classes="modal-title")
             yield DirectoryTree(str(self._start_dir), id="file-tree")
-            yield Input(
-                value=initial_path,
-                placeholder="Enter or select file path...",
-                id="file-path-input",
+            with Horizontal(classes="modal-input-row"):
+                yield Static("path > ", classes="modal-sigil")
+                yield Input(
+                    value=initial_path,
+                    placeholder="Enter or select file path...",
+                    id="file-path-input",
+                    classes="modal-input",
+                )
+            yield Static("", id="file-picker-error", classes="modal-status val-err", markup=False)
+            yield Static(
+                "[bold #e6edf3]enter[/] confirm   [bold #e6edf3]tab[/] switch tree/path   "
+                "[bold #e6edf3]esc[/] cancel",
+                classes="modal-footer",
             )
-            yield Static("", id="file-picker-error", classes="val-err", markup=False)
-            with Horizontal(classes="modal-actions"):
-                confirm_label = "Attach File" if self._mode == "open" else "Save Here"
-                yield Button(confirm_label, id="file-confirm-btn", variant="primary")
-                yield Button("Cancel", id="file-cancel-btn")
+
+    def on_mount(self) -> None:
+        self.query_one("#file-path-input", Input).focus()
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -67,14 +74,6 @@ class FilePickerModal(ModalScreen[Path | None]):
             fname = Path(inp.value).name if inp.value.strip() else self._default_filename
             fname = fname or "download.bin"
             inp.value = str(event.path / fname)
-
-    @on(Button.Pressed, "#file-cancel-btn")
-    def _on_cancel_pressed(self) -> None:
-        self.dismiss(None)
-
-    @on(Button.Pressed, "#file-confirm-btn")
-    def _on_confirm_pressed(self) -> None:
-        self._confirm_path()
 
     @on(Input.Submitted, "#file-path-input")
     def _on_input_submitted(self) -> None:

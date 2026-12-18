@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from httpchat.commands import (
     RequestDraft,
     execute_prompt_command,
@@ -77,12 +79,44 @@ def test_slash_command_actions_and_errors() -> None:
     assert execute_prompt_command("/send", draft).kind == "send"
     assert execute_prompt_command("/go", draft).kind == "send"
     assert execute_prompt_command("/curl", draft).kind == "toggle_preview_format"
-    assert execute_prompt_command("/gui", draft).kind == "toggle_gui"
     assert execute_prompt_command("/state", draft).kind == "open_state"
+    state_snap = execute_prompt_command("/state snapshots", draft)
+    assert state_snap.kind == "open_state"
+    assert state_snap.subtarget == "snapshots"
+
     assert execute_prompt_command("/search", draft).kind == "open_search"
     assert execute_prompt_command("/export", draft).kind == "open_export"
-    assert execute_prompt_command("/help", draft).kind == "help"
+    export_http = execute_prompt_command("/export http", draft)
+    assert export_http.kind == "open_export"
+    assert export_http.subtarget == "http"
+
+    help_res = execute_prompt_command("/help", draft)
+    assert help_res.kind == "open_help"
+    assert help_res.help_tab == "commands"
+
+    for shortcut_cmd in ("/keys", "/shortcuts"):
+        keys_res = execute_prompt_command(shortcut_cmd, draft)
+        assert keys_res.kind == "open_help"
+        assert keys_res.help_tab == "shortcuts"
+
+    assert execute_prompt_command("/body edit", draft).kind == "open_body_editor"
     assert execute_prompt_command("", draft).kind == "noop"
+
+    as_toggle = execute_prompt_command("/autosave", draft)
+    assert as_toggle.kind == "toggle_autosave"
+    assert as_toggle.subtarget == "toggle"
+
+    for pause_cmd in ("/autosave pause", "/save off"):
+        as_pause = execute_prompt_command(pause_cmd, draft)
+        assert as_pause.kind == "toggle_autosave"
+        assert as_pause.subtarget == "pause"
+
+    for resume_cmd in ("/autosave resume", "/autosave on"):
+        as_resume = execute_prompt_command(resume_cmd, draft)
+        assert as_resume.kind == "toggle_autosave"
+        assert as_resume.subtarget == "resume"
+
+    assert execute_prompt_command("/autosave invalid", draft).kind == "error"
 
     body_res = execute_prompt_command("/json", draft)
     assert body_res.kind == "open_body_editor"
@@ -121,3 +155,50 @@ def test_prompt_autocomplete_suggestions() -> None:
 
     unhdr_hits = suggest_prompt_completions("/unheader trace", draft)
     assert unhdr_hits and unhdr_hits[0].insert_text == "/unheader X-Trace-Id"
+
+    state_hits = suggest_prompt_completions("/state s", draft)
+    assert [s.insert_text for s in state_hits] == ["/state snapshots"]
+
+    export_hits = suggest_prompt_completions("/export h", draft)
+    assert [s.insert_text for s in export_hits] == ["/export http"]
+
+    body_hits = suggest_prompt_completions("/body e", draft)
+    assert [s.insert_text for s in body_hits] == ["/body edit"]
+
+    autosave_hits = suggest_prompt_completions("/autosave p", draft)
+    assert [s.insert_text for s in autosave_hits] == ["/autosave pause"]
+
+    url_hits = suggest_prompt_completions(
+        "/url /us",
+        draft,
+        recent_urls=["https://api.example.com/users", "/health"],
+    )
+    assert any(s.insert_text == "/url https://api.example.com/users" for s in url_hits)
+
+
+def test_file_and_binary_path_autocomplete(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    subdir = tmp_path / "assets"
+    subdir.mkdir()
+    (subdir / "avatar.png").write_bytes(b"\x89PNG\r\n")
+    (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
+    (tmp_path / ".secret").write_text("hidden", encoding="utf-8")
+
+    draft = RequestDraft()
+
+    top_hits = suggest_prompt_completions("/file ", draft)
+    displays = [s.display for s in top_hits]
+    assert displays == ["assets/", "notes.txt"]
+    assert top_hits[0].insert_text == "/file assets/"
+    assert "5 B" in top_hits[1].description
+
+    nested_hits = suggest_prompt_completions("/binary assets/av", draft)
+    assert len(nested_hits) == 1
+    assert nested_hits[0].display == "avatar.png"
+    assert nested_hits[0].insert_text == "/binary assets/avatar.png"
+
+    hidden_hits = suggest_prompt_completions("/file .se", draft)
+    assert [s.display for s in hidden_hits] == [".secret"]

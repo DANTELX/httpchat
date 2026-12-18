@@ -6,10 +6,9 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from textual.widgets import Input, Select, TextArea
+from textual.widgets import Input
 
 from httpchat.demo import DemoServer
-from httpchat.models import BodyMode
 from httpchat.session.storage import SessionStorage
 from httpchat.ui.app import HttpChatApp
 
@@ -29,9 +28,14 @@ async def generate_all() -> None:
         )
 
         async with app.run_test(size=(120, 38)) as pilot:
+            # 0. Minimalist welcome screen + hairline header + draft strip + prompt
+            await pilot.pause(0.15)
+            app.save_screenshot(str(SCREENSHOT_DIR / "welcome.svg"))
+
             prompt = app.query_one("#prompt-input", Input)
 
-            # 1. POST /login via command prompt -> pin detected cookie + Bearer token
+            # 1. POST /login -> pin detected cookie + Bearer token
+            prompt.focus()
             prompt.value = 'POST /login {"user": "alice"}'
             await pilot.press("enter")
             await pilot.pause(0.1)
@@ -44,6 +48,7 @@ async def generate_all() -> None:
             await pilot.pause(0.1)
 
             # 2. GET /large -> collapsed response bubble
+            prompt.focus()
             prompt.value = "GET /large"
             await pilot.press("enter")
             await pilot.pause(0.1)
@@ -51,7 +56,8 @@ async def generate_all() -> None:
             await pilot.press("enter")
             await pilot.pause(0.25)
 
-            # 3. GET /report.pdf -> binary response file card
+            # 3. GET /report.pdf -> binary response card
+            prompt.focus()
             prompt.value = "GET /report.pdf"
             await pilot.press("enter")
             await pilot.pause(0.1)
@@ -60,34 +66,38 @@ async def generate_all() -> None:
             await pilot.pause(0.25)
 
             # Stage an incremental draft in Prompt Mode for chat_main.svg
+            prompt.focus()
             prompt.value = "GET /profile"
             await pilot.press("enter")
             await pilot.pause(0.1)
             prompt.value = "/header Accept: application/json"
             await pilot.press("enter")
             await pilot.pause(0.15)
-
             app.save_screenshot(str(SCREENSHOT_DIR / "chat_main.svg"))
 
-            # 4. Toggle to Form Mode (Ctrl+G) + Live Raw HTTP Preview (Ctrl+P)
-            await pilot.press("ctrl+g")
-            await pilot.pause(0.15)
-            app.query_one("#method-select", Select).value = "POST"
-            app.query_one("#url-input", Input).value = "/upload"
-            app.query_one("#body-mode-select", Select).value = BodyMode.JSON.value
-            app.query_one("#body-area", TextArea).load_text(
-                '{\n  "title": "Q4 Report",\n  "public": false\n}'
-            )
+            # 4. Toggle curl draft preview (Ctrl+P) + show fuzzy /header autocomplete
             await pilot.press("ctrl+p")
-            await pilot.pause(0.2)
+            await pilot.pause(0.1)
+            await pilot.press("/", "h", "e", "a", "d", "e", "r", " ", "c", "t", "y")
+            await pilot.pause(0.15)
             app.save_screenshot(str(SCREENSHOT_DIR / "raw_preview.svg"))
 
-            # 5. Open Session State & Cookie Drawer (Ctrl+S)
+            # Clear partial prompt and open minimalist State & Cookie Drawer (Ctrl+S)
+            await pilot.press("escape")
+            prompt.value = ""
             await pilot.press("ctrl+p")
-            await pilot.press("ctrl+g")
             await pilot.press("ctrl+s")
-            await pilot.pause(0.25)
+            await pilot.pause(0.2)
             app.save_screenshot(str(SCREENSHOT_DIR / "state_drawer.svg"))
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+
+            # 5. Open Help & Commands Modal (/help)
+            prompt.focus()
+            prompt.value = "/help"
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            app.save_screenshot(str(SCREENSHOT_DIR / "help_modal.svg"))
             await pilot.press("escape")
 
 
