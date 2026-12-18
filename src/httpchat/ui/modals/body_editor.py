@@ -37,7 +37,7 @@ class BodyEditorModal(ModalScreen[RequestBody | None]):
         super().__init__()
         base = initial_body or RequestBody()
         mode = initial_mode or base.mode
-        if mode not in {BodyMode.JSON, BodyMode.FORM, BodyMode.RAW, BodyMode.NONE}:
+        if mode not in {BodyMode.JSON, BodyMode.FORM, BodyMode.RAW}:
             mode = BodyMode.JSON
         self._mode = mode
         self._content = base.content

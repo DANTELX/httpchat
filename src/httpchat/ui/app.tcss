@@ -133,23 +133,24 @@ ResponseBubble.status-err {
 Composer {
     dock: bottom;
     height: auto;
-    max-height: 26;
+    max-height: 22;
     background: $panel;
     border-top: solid $primary-darken-1;
-    padding: 1 2;
+    padding: 0 2;
 }
 
 /* Antigravity-style Prompt Mode */
 #prompt-mode-view {
     width: 100%;
     height: auto;
+    padding: 1 0;
 }
 
 #draft-preview-box {
     width: 100%;
     height: auto;
     min-height: 4;
-    max-height: 11;
+    max-height: 9;
     background: $surface;
     border: round $primary-darken-1;
     padding: 0 2;
@@ -228,13 +229,14 @@ Composer {
 #form-mode-view {
     width: 100%;
     height: auto;
+    padding: 1 0;
 }
 
 #composer-top-row {
     width: 100%;
     height: 3;
     align-vertical: middle;
-    margin-bottom: 1;
+    margin-bottom: 0;
 }
 
 #method-select {
@@ -273,7 +275,7 @@ Composer {
     width: 100%;
     height: 3;
     align-vertical: middle;
-    margin-bottom: 1;
+    margin-bottom: 0;
 }
 
 #autocomplete-popup {
@@ -310,17 +312,17 @@ Composer {
 #headers-summary {
     width: 100%;
     height: auto;
-    max-height: 3;
+    max-height: 2;
     color: $text-muted;
     padding: 0 1;
-    margin-bottom: 1;
+    margin-bottom: 0;
 }
 
 #body-controls-row {
     width: 100%;
     height: 3;
     align-vertical: middle;
-    margin-bottom: 1;
+    margin-bottom: 0;
 }
 
 #body-mode-select {
