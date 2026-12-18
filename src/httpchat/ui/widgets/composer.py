@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from textual import on
+from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
@@ -13,6 +13,7 @@ from textual.widgets import Button, Input, Select, Static, TextArea
 from httpchat.http_engine.curl_export import to_curl
 from httpchat.http_engine.raw_http import serialize_raw_request
 from httpchat.models import BodyMode, RequestBody, RequestMessage
+from httpchat.ui.widgets.autocomplete_popup import AutocompletePopup
 from httpchat.validator.engine import ValidationResult, validate_request
 
 HTTP_METHODS: list[tuple[str, str]] = [
@@ -79,10 +80,11 @@ class Composer(Vertical):
             with Vertical(id="composer-fields"):
                 with Horizontal(id="headers-row"):
                     yield Input(
-                        placeholder="Add header: Key: Value (press Enter to add)",
+                        placeholder="Add header: Key: Value (Tab to autocomplete, Enter to add)",
                         id="header-input",
                     )
                     yield Button("+ Add", id="add-header-btn")
+                yield AutocompletePopup()
                 yield Static("Headers: (none)", id="headers-summary", markup=False)
                 with Horizontal(id="body-controls-row"):
                     yield Select(
@@ -307,16 +309,58 @@ class Composer(Vertical):
 
     @on(Input.Submitted, "#header-input")
     def _on_header_submitted(self, event: Input.Submitted) -> None:
+        popup = self.query_one(AutocompletePopup)
+        if popup.is_open and ":" not in event.value:
+            popup.accept_current()
+            return
         if self.add_header_from_line(event.value):
             event.input.value = ""
+            popup.dismiss()
 
     @on(Input.Submitted, "#url-input")
     def _on_url_submitted(self) -> None:
         self.trigger_send()
 
     @on(Input.Changed)
-    def _on_any_input_changed(self) -> None:
+    def _on_any_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "header-input":
+            self.query_one(AutocompletePopup).update_for_input(event.value)
         self.refresh_state()
+
+    @on(AutocompletePopup.SuggestionAccepted)
+    def _on_suggestion_accepted(self, event: AutocompletePopup.SuggestionAccepted) -> None:
+        header_input = self.query_one("#header-input", Input)
+        if event.mode == "name":
+            header_input.value = f"{event.value}: "
+            header_input.cursor_position = len(header_input.value)
+            self.query_one(AutocompletePopup).update_for_input(header_input.value)
+        else:
+            header_input.value = f"{event.header_name}: {event.value}"
+            header_input.cursor_position = len(header_input.value)
+        header_input.focus()
+        self.refresh_state()
+
+    def on_key(self, event: events.Key) -> None:
+        header_input = self.query_one("#header-input", Input)
+        popup = self.query_one(AutocompletePopup)
+        if not header_input.has_focus or not popup.is_open:
+            return
+        if event.key == "down":
+            popup.move_selection(1)
+            event.stop()
+            event.prevent_default()
+        elif event.key == "up":
+            popup.move_selection(-1)
+            event.stop()
+            event.prevent_default()
+        elif event.key == "tab":
+            popup.accept_current()
+            event.stop()
+            event.prevent_default()
+        elif event.key == "escape":
+            popup.dismiss()
+            event.stop()
+            event.prevent_default()
 
     @on(Select.Changed)
     def _on_any_select_changed(self, event: Select.Changed) -> None:
