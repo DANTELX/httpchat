@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 import httpx
 from textual import on, work
@@ -12,6 +13,7 @@ from textual.widgets import Footer
 
 from httpchat.http_engine.client import HttpClient
 from httpchat.models import RequestBody, RequestMessage, ResponseMessage, SessionState
+from httpchat.ui.modals.file_picker import FilePickerModal
 from httpchat.ui.widgets.chat_viewport import ChatViewport
 from httpchat.ui.widgets.composer import Composer
 from httpchat.ui.widgets.status_bar import StatusBar
@@ -30,6 +32,7 @@ class HttpChatApp(App[None]):
     BINDINGS = [
         Binding("ctrl+enter", "send_request", "Send", priority=True),
         Binding("ctrl+p", "toggle_preview", "Raw Preview", priority=True),
+        Binding("ctrl+o", "pick_file", "Attach File", priority=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
@@ -85,6 +88,19 @@ class HttpChatApp(App[None]):
     def action_toggle_preview(self) -> None:
         """Toggle the live raw HTTP preview pane."""
         self.query_one(Composer).toggle_preview()
+
+    def action_pick_file(self) -> None:
+        """Open the built-in file picker modal to attach a file to the composer."""
+
+        def _handle_pick(path: Path | None) -> None:
+            if path is not None:
+                self.query_one(Composer).attach_file(path)
+
+        self.push_screen(FilePickerModal(mode="open"), callback=_handle_pick)
+
+    @on(Composer.PickFileRequested)
+    def _on_pick_file_requested(self) -> None:
+        self.action_pick_file()
 
     @on(Composer.SendRequested)
     def _on_send_requested(self, event: Composer.SendRequested) -> None:
