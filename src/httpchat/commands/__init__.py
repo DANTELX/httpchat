@@ -1,8 +1,8 @@
 """Interactive command prompt parser, RequestDraft state, and autocomplete."""
 
 from httpchat.commands.parser import (
+    COMMANDS,
     HTTP_METHOD_LIST,
-    SLASH_COMMANDS,
     CommandResult,
     CommandSpec,
     PromptSuggestion,
@@ -12,12 +12,12 @@ from httpchat.commands.parser import (
 )
 
 __all__ = [
+    "COMMANDS",
     "CommandResult",
     "CommandSpec",
     "HTTP_METHOD_LIST",
     "PromptSuggestion",
     "RequestDraft",
-    "SLASH_COMMANDS",
     "execute_prompt_command",
     "suggest_prompt_completions",
 ]

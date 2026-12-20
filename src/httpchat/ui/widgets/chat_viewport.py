@@ -22,7 +22,7 @@ class ChatViewport(VerticalScroll):
         banner = Static(
             "[bold #58d1eb]httpchat[/]\n"
             "[#9ca3af]Conversational CLI HTTP Client[/]\n\n"
-            "[#9ca3af]Type [bold #e6edf3]/help[/] for commands and shortcuts.[/]",
+            "[#9ca3af]Type [bold #e6edf3]help[/] for commands and shortcuts.[/]",
             id="empty-state",
         )
         self._empty_banner = banner

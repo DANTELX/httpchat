@@ -22,7 +22,7 @@ class _SuggestionRow(Static):
 
 
 class PromptAutocompletePopup(Vertical):
-    """Inline suggestion list for slash commands, headers, paths, and URLs."""
+    """Inline suggestion list for commands, headers, paths, and URLs."""
 
     class PromptSuggestionAccepted(Message):
         """Emitted when a prompt suggestion is accepted via keyboard or click."""

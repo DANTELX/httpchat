@@ -1,4 +1,4 @@
-"""Minimalist multiline body editor modal invoked by /json, /form, /raw, or /body."""
+"""Minimalist multiline body editor modal invoked by json, form, raw, or body."""
 
 from __future__ import annotations
 

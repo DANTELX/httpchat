@@ -1,4 +1,4 @@
-"""Minimalist Help & Keyboard Shortcuts modal invoked by /help and /keys."""
+"""Minimalist Help & Keyboard Shortcuts modal invoked by help and keys."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
-from httpchat.commands import SLASH_COMMANDS
+from httpchat.commands import COMMANDS
 
 _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
@@ -63,11 +63,12 @@ def _render_commands_text() -> str:
     lines: list[str] = [
         "[bold #58d1eb]HTTP Shorthands[/]",
         f"  [bold #e6edf3]{'METHOD /path [json]':<32}[/]  Set method, path, and optional JSON body",
-        f"  [bold #e6edf3]{'https://host/path':<32}[/]  Set target URL directly",
+        f"  [bold #e6edf3]{'https://host/path or /path':<32}[/]  "
+        "Set target URL or relative path directly",
         "",
-        "[bold #58d1eb]Slash Commands[/]",
+        "[bold #58d1eb]Commands[/]",
     ]
-    for spec in SLASH_COMMANDS:
+    for spec in COMMANDS:
         alias_str = f" ({', '.join(spec.aliases)})" if spec.aliases else ""
         left = f"{spec.usage}{alias_str}"
         lines.append(f"  [bold #e6edf3]{escape(f'{left:<34}')}[/]  {escape(spec.description)}")
