@@ -85,8 +85,8 @@ class KeyBar(Static):
     def __init__(self) -> None:
         super().__init__(
             "[bold #e6edf3]^⏎[/] send   "
-            "[bold #e6edf3]/help[/] commands   "
-            "[bold #e6edf3]/keys[/] shortcuts   "
+            "[bold #e6edf3]help[/] commands   "
+            "[bold #e6edf3]keys[/] shortcuts   "
             "[bold #e6edf3]^q[/] quit",
             id="key-bar",
         )

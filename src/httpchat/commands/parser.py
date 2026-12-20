@@ -81,7 +81,7 @@ class RequestDraft(BaseModel):
 
 @dataclass(frozen=True)
 class CommandSpec:
-    """Slash-command specification for help and prompt autocomplete."""
+    """Command specification for help and prompt autocomplete."""
 
     name: str
     aliases: tuple[str, ...]
@@ -89,60 +89,60 @@ class CommandSpec:
     description: str
 
 
-SLASH_COMMANDS: tuple[CommandSpec, ...] = (
-    CommandSpec("/send", ("/go",), "/send", "Send the current draft request (or Ctrl+Enter)"),
-    CommandSpec("/method", ("/m",), "/method <METHOD>", "Set HTTP method (GET, POST, PUT, ...)"),
-    CommandSpec("/url", ("/u",), "/url <URL_OR_PATH>", "Set request URL or relative path"),
+COMMANDS: tuple[CommandSpec, ...] = (
+    CommandSpec("send", ("go",), "send", "Send the current draft request (or Ctrl+Enter)"),
+    CommandSpec("method", ("m",), "method <METHOD>", "Set HTTP method (GET, POST, PUT, ...)"),
+    CommandSpec("url", ("u",), "url <URL_OR_PATH>", "Set request URL or relative path"),
     CommandSpec(
-        "/header",
-        ("/h",),
-        "/header <Name: Value>",
+        "header",
+        ("h",),
+        "header <Name: Value>",
         "Add or update a header (fuzzy IANA + value autocomplete)",
     ),
-    CommandSpec("/unheader", ("/rmh",), "/unheader <Name>", "Remove a header from the draft"),
-    CommandSpec("/json", (), "/json [payload]", "Set JSON body inline or open multiline editor"),
-    CommandSpec("/form", (), "/form [a=1&b=2]", "Set Form URL-Encoded body or open editor"),
-    CommandSpec("/raw", (), "/raw [text]", "Set Raw Text body or open editor"),
-    CommandSpec("/body", (), "/body [edit|clear]", "Open multiline body editor or clear body"),
+    CommandSpec("unheader", ("rmh",), "unheader <Name>", "Remove a header from the draft"),
+    CommandSpec("json", (), "json [payload]", "Set JSON body inline or open multiline editor"),
+    CommandSpec("form", (), "form [a=1&b=2]", "Set Form URL-Encoded body or open editor"),
+    CommandSpec("raw", (), "raw [text]", "Set Raw Text body or open editor"),
+    CommandSpec("body", (), "body [edit|clear]", "Open multiline body editor or clear body"),
     CommandSpec(
-        "/file",
+        "file",
         (),
-        "/file [path]",
+        "file [path]",
         "Attach multipart file (Tab autocompletes paths; blank opens picker)",
     ),
     CommandSpec(
-        "/binary",
+        "binary",
         (),
-        "/binary [path]",
+        "binary [path]",
         "Set binary payload (Tab autocompletes paths; blank opens picker)",
     ),
-    CommandSpec("/curl", (), "/curl", "Toggle draft preview between Raw HTTP and curl"),
-    CommandSpec("/clear", ("/reset",), "/clear", "Reset current request draft"),
+    CommandSpec("curl", (), "curl", "Toggle draft preview between Raw HTTP and curl"),
+    CommandSpec("clear", ("reset",), "clear", "Reset current request draft"),
     CommandSpec(
-        "/state",
-        ("/cookies",),
-        "/state [cookies|headers|snapshots]",
+        "state",
+        ("cookies",),
+        "state [cookies|headers|snapshots]",
         "Open Session State, Cookies & Snapshots drawer (Ctrl+S)",
     ),
-    CommandSpec("/search", (), "/search", "Search current or saved sessions (Ctrl+F)"),
+    CommandSpec("search", (), "search", "Search current or saved sessions (Ctrl+F)"),
     CommandSpec(
-        "/export",
+        "export",
         (),
-        "/export [md|http|jsonl|replay]",
+        "export [md|http|jsonl|replay]",
         "Export session or replay requests (Ctrl+E)",
     ),
     CommandSpec(
-        "/autosave",
-        ("/save",),
-        "/autosave [pause|resume]",
+        "autosave",
+        ("save",),
+        "autosave [pause|resume]",
         "Toggle, pause, or resume automatic session saving",
     ),
-    CommandSpec("/help", ("/?",), "/help", "Open command reference and shortcuts"),
-    CommandSpec("/keys", ("/shortcuts", "/bindings"), "/keys", "Show all keyboard shortcuts"),
+    CommandSpec("help", ("?",), "help", "Open command reference and shortcuts"),
+    CommandSpec("keys", ("shortcuts", "bindings"), "keys", "Show all keyboard shortcuts"),
 )
 
 _ALIAS_MAP: dict[str, str] = {}
-for _spec in SLASH_COMMANDS:
+for _spec in COMMANDS:
     _ALIAS_MAP[_spec.name] = _spec.name
     for _alias in _spec.aliases:
         _ALIAS_MAP[_alias] = _spec.name
@@ -206,37 +206,28 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
     """Parse and apply one prompt command or HTTP shorthand onto a RequestDraft."""
     line = raw_line.strip()
     if not line:
-        return CommandResult(kind="noop", message="Type /send or press Ctrl+Enter to send.")
+        return CommandResult(kind="noop", message="Type send or press Ctrl+Enter to send.")
 
-    if not line.startswith("/"):
-        shorthand = _parse_method_shorthand(line)
-        if shorthand is not None:
-            method, url, inline_body = shorthand
-            draft.method = method
-            draft.url = url
-            if inline_body:
-                if inline_body.startswith(("{", "[")):
-                    draft.body = RequestBody(mode=BodyMode.JSON, content=inline_body)
-                else:
-                    draft.body = RequestBody(mode=BodyMode.RAW, content=inline_body)
-            elif method in {"GET", "HEAD"}:
-                draft.body = RequestBody(mode=BodyMode.NONE)
-            return CommandResult(
-                kind="draft_updated",
-                message=f"Draft set to {draft.method} {draft.url}",
-            )
-
-        if line.startswith(("http://", "https://")) and not any(ch.isspace() for ch in line):
-            draft.url = line
-            return CommandResult(kind="draft_updated", message=f"URL set to {draft.url}")
-
+    shorthand = _parse_method_shorthand(line)
+    if shorthand is not None:
+        method, url, inline_body = shorthand
+        draft.method = method
+        draft.url = url
+        if inline_body:
+            if inline_body.startswith(("{", "[")):
+                draft.body = RequestBody(mode=BodyMode.JSON, content=inline_body)
+            else:
+                draft.body = RequestBody(mode=BodyMode.RAW, content=inline_body)
+        elif method in {"GET", "HEAD"}:
+            draft.body = RequestBody(mode=BodyMode.NONE)
         return CommandResult(
-            kind="error",
-            message=(
-                "Expected a /command (e.g. /header, /json, /send) or "
-                "`METHOD /path` shorthand. Try /help."
-            ),
+            kind="draft_updated",
+            message=f"Draft set to {draft.method} {draft.url}",
         )
+
+    if line.startswith(("http://", "https://", "/")) and not any(ch.isspace() for ch in line):
+        draft.url = line
+        return CommandResult(kind="draft_updated", message=f"URL set to {draft.url}")
 
     parts = line.split(None, 1)
     cmd_token = parts[0].lower()
@@ -247,17 +238,17 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         return CommandResult(
             kind="error",
             message=(
-                f"Unknown command '{cmd_token}'. Type /help for commands, "
-                f"or use `/url {line}` to set a path."
+                f"Unknown command '{cmd_token}'. Type help for commands, "
+                "or use `METHOD /path` shorthand."
             ),
         )
 
-    if canonical == "/send":
+    if canonical == "send":
         return CommandResult(kind="send")
 
-    if canonical == "/method":
+    if canonical == "method":
         if not arg:
-            return CommandResult(kind="error", message="Usage: /method GET|POST|PUT|PATCH|DELETE")
+            return CommandResult(kind="error", message="Usage: method GET|POST|PUT|PATCH|DELETE")
         method = arg.split()[0].upper()
         if method not in HTTP_METHOD_LIST:
             return CommandResult(
@@ -270,29 +261,29 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         draft.method = method
         return CommandResult(kind="draft_updated", message=f"Method set to {method}")
 
-    if canonical == "/url":
+    if canonical == "url":
         if not arg:
-            return CommandResult(kind="error", message="Usage: /url https://api.example.com/path")
+            return CommandResult(kind="error", message="Usage: url https://api.example.com/path")
         draft.url = arg
         return CommandResult(kind="draft_updated", message=f"URL set to {arg}")
 
-    if canonical == "/header":
+    if canonical == "header":
         if ":" not in arg:
-            return CommandResult(kind="error", message="Usage: /header Name: Value")
+            return CommandResult(kind="error", message="Usage: header Name: Value")
         name, val = arg.split(":", 1)
         if not name.strip():
             return CommandResult(kind="error", message="Header name cannot be empty.")
         draft.set_header(name, val)
         return CommandResult(kind="draft_updated", message=f"Set header {name.strip()}")
 
-    if canonical == "/unheader":
+    if canonical == "unheader":
         if not arg:
-            return CommandResult(kind="error", message="Usage: /unheader Header-Name")
+            return CommandResult(kind="error", message="Usage: unheader Header-Name")
         if draft.remove_header(arg):
             return CommandResult(kind="draft_updated", message=f"Removed header {arg}")
         return CommandResult(kind="error", message=f"Header '{arg}' is not in the draft.")
 
-    if canonical == "/json":
+    if canonical == "json":
         if not arg:
             return CommandResult(
                 kind="open_body_editor",
@@ -301,7 +292,7 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         draft.body = RequestBody(mode=BodyMode.JSON, content=arg)
         return CommandResult(kind="draft_updated", message="Updated JSON body")
 
-    if canonical == "/form":
+    if canonical == "form":
         if not arg:
             return CommandResult(
                 kind="open_body_editor",
@@ -310,7 +301,7 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         draft.body = RequestBody(mode=BodyMode.FORM, content=arg)
         return CommandResult(kind="draft_updated", message="Updated Form URL-Encoded body")
 
-    if canonical == "/raw":
+    if canonical == "raw":
         if not arg:
             return CommandResult(
                 kind="open_body_editor",
@@ -319,13 +310,13 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         draft.body = RequestBody(mode=BodyMode.RAW, content=arg)
         return CommandResult(kind="draft_updated", message="Updated Raw body")
 
-    if canonical == "/body":
+    if canonical == "body":
         if arg.lower() == "clear":
             draft.body = RequestBody(mode=BodyMode.NONE)
             return CommandResult(kind="draft_updated", message="Cleared request body")
         return CommandResult(kind="open_body_editor")
 
-    if canonical == "/file":
+    if canonical == "file":
         if not arg:
             return CommandResult(
                 kind="open_file_picker",
@@ -345,7 +336,7 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         draft.body = RequestBody(mode=BodyMode.MULTIPART, parts=existing_parts)
         return CommandResult(kind="draft_updated", message=f"Attached multipart file: {path.name}")
 
-    if canonical == "/binary":
+    if canonical == "binary":
         if not arg:
             return CommandResult(
                 kind="open_file_picker",
@@ -355,43 +346,43 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         draft.body = RequestBody(mode=BodyMode.BINARY, file_path=str(path))
         return CommandResult(kind="draft_updated", message=f"Set binary payload: {path.name}")
 
-    if canonical == "/clear":
+    if canonical == "clear":
         draft.clear()
         return CommandResult(kind="draft_updated", message="Cleared request draft")
 
-    if canonical == "/curl":
+    if canonical == "curl":
         return CommandResult(kind="toggle_preview_format")
 
-    if canonical == "/state":
+    if canonical == "state":
         sub = _STATE_TARGETS.get(arg.lower(), "cookies") if arg else "cookies"
         return CommandResult(kind="open_state", subtarget=sub)
 
-    if canonical == "/search":
+    if canonical == "search":
         return CommandResult(kind="open_search")
 
-    if canonical == "/export":
+    if canonical == "export":
         sub = arg.lower() if arg.lower() in _EXPORT_TARGETS else ""
         return CommandResult(kind="open_export", subtarget=sub)
 
-    if canonical == "/autosave":
+    if canonical == "autosave":
         if not arg:
             return CommandResult(kind="toggle_autosave", subtarget="toggle")
         action_target = _AUTOSAVE_TARGETS.get(arg.lower())
         if action_target is None:
-            return CommandResult(kind="error", message="Usage: /autosave [pause|resume]")
+            return CommandResult(kind="error", message="Usage: autosave [pause|resume]")
         return CommandResult(kind="toggle_autosave", subtarget=action_target)
 
-    if canonical == "/help":
+    if canonical == "help":
         return CommandResult(kind="open_help", help_tab="commands")
 
-    if canonical == "/keys":
+    if canonical == "keys":
         return CommandResult(kind="open_help", help_tab="shortcuts")
 
     return CommandResult(kind="error", message=f"Unhandled command: {canonical}")
 
 
 def _suggest_paths(cmd_raw: str, arg_raw: str, limit: int = 8) -> list[PromptSuggestion]:
-    """Suggest filesystem directories and files for /file and /binary."""
+    """Suggest filesystem directories and files for file and binary."""
     typed = arg_raw.strip()
     if not typed:
         scan_dir = Path.cwd()
@@ -477,14 +468,15 @@ def suggest_prompt_completions(
     recent_urls: Sequence[str] | None = None,
 ) -> list[PromptSuggestion]:
     """Return context-aware autocomplete suggestions for the command prompt."""
-    if not raw_input.startswith("/"):
+    stripped = raw_input.lstrip()
+    if not stripped or stripped.startswith(("http://", "https://", "/")):
         return []
 
     # 1. Typing the command name itself
-    if " " not in raw_input:
-        q = raw_input.lower()
+    if " " not in stripped:
+        q = stripped.lower()
         scored: list[tuple[int, PromptSuggestion]] = []
-        for spec in SLASH_COMMANDS:
+        for spec in COMMANDS:
             names = (spec.name, *spec.aliases)
             best = 0
             for candidate in names:
@@ -492,7 +484,7 @@ def suggest_prompt_completions(
                     best = max(best, 1000)
                 elif candidate.startswith(q):
                     best = max(best, 500 - len(candidate))
-                elif q.lstrip("/") in candidate:
+                elif q in candidate:
                     best = max(best, 200)
             if best > 0:
                 needs_arg = " " if spec.usage != spec.name else ""
@@ -509,11 +501,11 @@ def suggest_prompt_completions(
         scored.sort(key=lambda item: (-item[0], item[1].insert_text))
         return [s for _score, s in scored[:limit]]
 
-    cmd_raw, arg_raw = raw_input.split(" ", 1)
+    cmd_raw, arg_raw = stripped.split(" ", 1)
     canonical = _ALIAS_MAP.get(cmd_raw.lower())
 
-    # 2. /header <Name>: <Value>
-    if canonical == "/header":
+    # 2. header <Name>: <Value>
+    if canonical == "header":
         if ":" in arg_raw:
             hname, val_part = arg_raw.split(":", 1)
             hname_clean = hname.strip()
@@ -536,8 +528,8 @@ def suggest_prompt_completions(
             for m in matches
         ]
 
-    # 3. /method <METHOD>
-    if canonical == "/method":
+    # 3. method <METHOD>
+    if canonical == "method":
         q = arg_raw.strip().upper()
         return [
             PromptSuggestion(
@@ -549,8 +541,8 @@ def suggest_prompt_completions(
             if not q or m.startswith(q)
         ][:limit]
 
-    # 4. /unheader <Header>
-    if canonical == "/unheader":
+    # 4. unheader <Header>
+    if canonical == "unheader":
         q = arg_raw.strip().lower()
         return [
             PromptSuggestion(
@@ -562,12 +554,12 @@ def suggest_prompt_completions(
             if not q or q in name.lower()
         ][:limit]
 
-    # 5. /file & /binary -> live filesystem path completion
-    if canonical in {"/file", "/binary"}:
+    # 5. file & binary -> live filesystem path completion
+    if canonical in {"file", "binary"}:
         return _suggest_paths(cmd_raw, arg_raw, limit=limit)
 
-    # 6. /body subcommands
-    if canonical == "/body":
+    # 6. body subcommands
+    if canonical == "body":
         q = arg_raw.strip().lower()
         opts = (
             ("edit", "Open multiline body editor"),
@@ -579,8 +571,8 @@ def suggest_prompt_completions(
             if not q or name.startswith(q)
         ]
 
-    # 7. /state tabs
-    if canonical == "/state":
+    # 7. state tabs
+    if canonical == "state":
         q = arg_raw.strip().lower()
         tabs = (
             ("cookies", "Manage session cookies"),
@@ -593,8 +585,8 @@ def suggest_prompt_completions(
             if not q or name.startswith(q)
         ]
 
-    # 8. /export formats
-    if canonical == "/export":
+    # 8. export formats
+    if canonical == "export":
         q = arg_raw.strip().lower()
         fmts = (
             ("md", "Export session as Markdown report"),
@@ -608,8 +600,8 @@ def suggest_prompt_completions(
             if not q or name.startswith(q)
         ]
 
-    # 9. /autosave pause | resume
-    if canonical == "/autosave":
+    # 9. autosave pause | resume
+    if canonical == "autosave":
         q = arg_raw.strip().lower()
         actions = (
             ("pause", "Pause automatic session saving"),
@@ -621,8 +613,8 @@ def suggest_prompt_completions(
             if not q or name.startswith(q)
         ]
 
-    # 10. /url recent session URLs
-    if canonical == "/url" and recent_urls:
+    # 10. url recent session URLs
+    if canonical == "url" and recent_urls:
         q = arg_raw.strip().lower()
         seen: list[str] = []
         for u in reversed(recent_urls):

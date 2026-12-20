@@ -39,7 +39,7 @@ async def generate_all() -> None:
             prompt.value = 'POST /login {"user": "alice"}'
             await pilot.press("enter")
             await pilot.pause(0.1)
-            prompt.value = "/send"
+            prompt.value = "send"
             await pilot.press("enter")
             await pilot.pause(0.25)
 
@@ -52,7 +52,7 @@ async def generate_all() -> None:
             prompt.value = "GET /large"
             await pilot.press("enter")
             await pilot.pause(0.1)
-            prompt.value = "/send"
+            prompt.value = "send"
             await pilot.press("enter")
             await pilot.pause(0.25)
 
@@ -61,7 +61,7 @@ async def generate_all() -> None:
             prompt.value = "GET /report.pdf"
             await pilot.press("enter")
             await pilot.pause(0.1)
-            prompt.value = "/send"
+            prompt.value = "send"
             await pilot.press("enter")
             await pilot.pause(0.25)
 
@@ -70,15 +70,15 @@ async def generate_all() -> None:
             prompt.value = "GET /profile"
             await pilot.press("enter")
             await pilot.pause(0.1)
-            prompt.value = "/header Accept: application/json"
+            prompt.value = "header Accept: application/json"
             await pilot.press("enter")
             await pilot.pause(0.15)
             app.save_screenshot(str(SCREENSHOT_DIR / "chat_main.svg"))
 
-            # 4. Toggle curl draft preview (Ctrl+P) + show fuzzy /header autocomplete
+            # 4. Toggle curl draft preview (Ctrl+P) + show fuzzy header autocomplete
             await pilot.press("ctrl+p")
             await pilot.pause(0.1)
-            await pilot.press("/", "h", "e", "a", "d", "e", "r", " ", "c", "t", "y")
+            await pilot.press("h", "e", "a", "d", "e", "r", " ", "c", "t", "y")
             await pilot.pause(0.15)
             app.save_screenshot(str(SCREENSHOT_DIR / "raw_preview.svg"))
 
@@ -92,9 +92,9 @@ async def generate_all() -> None:
             await pilot.press("escape")
             await pilot.pause(0.1)
 
-            # 5. Open Help & Commands Modal (/help)
+            # 5. Open Help & Commands Modal (help)
             prompt.focus()
-            prompt.value = "/help"
+            prompt.value = "help"
             await pilot.press("enter")
             await pilot.pause(0.2)
             app.save_screenshot(str(SCREENSHOT_DIR / "help_modal.svg"))

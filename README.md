@@ -9,8 +9,8 @@
 
 - **Right-side accent bar (`┃`):** Outgoing HTTP requests right-aligned flush against a cyan bar (method, URL, headers, body size).
 - **Left-side status bar (`┃`):** Status-color-coded server responses (`2xx`/`3xx`/`4xx`/`5xx`), latency, pretty-printed JSON, auto-collapsed long payloads, and inline binary file actions (`s save  d discard`).
-- **Terminal-native command prompt:** Clean **`>`** CLI prompt with a live Raw HTTP / `curl` draft strip above it, step-by-step slash commands (`/header`, `/json`, `/file`, `/state`, `/help`, `/keys`, `/send`), command history (`Up`/`Down`), and column-aligned fuzzy autocomplete (`Tab`) including filesystem paths.
-- **Session auto-save & memory:** Automatic JSONL session saving (pause/resume with `/autosave`), editable cookies/headers/variables, one-key auth carry-over (`p pin`), named `0600` snapshots, fuzzy search, masked exports, and replay.
+- **Terminal-native command prompt:** Clean **`>`** CLI prompt with a live Raw HTTP / `curl` draft strip above it, step-by-step commands (`header`, `json`, `file`, `state`, `help`, `keys`, `send`), command history (`Up`/`Down`), and column-aligned fuzzy autocomplete (`Tab`) including filesystem paths.
+- **Session auto-save & memory:** Automatic JSONL session saving (pause/resume with `autosave`), editable cookies/headers/variables, one-key auth carry-over (`p pin`), named `0600` snapshots, fuzzy search, masked exports, and replay.
 
 ---
 
@@ -28,7 +28,7 @@
 ### Minimalist Session State & Cookie Manager (`Ctrl+S`)
 ![Session State and Cookie Drawer](docs/screenshots/state_drawer.svg)
 
-### Interactive Reference & Shortcuts (`/help`, `/keys`)
+### Interactive Reference & Shortcuts (`help`, `keys`)
 ![Help and Shortcuts Reference](docs/screenshots/help_modal.svg)
 
 ---
@@ -62,13 +62,13 @@ httpchat https://httpbin.org --session debug-session
 | Area | Capabilities |
 | --- | --- |
 | **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, automatic collapsing (`>15` lines or `>2 KB`) with `Space`/`Enter` expand/collapse |
-| **Terminal Command Prompt** | Minimalist **`>`** prompt with step-by-step commands (`POST /login`, `/header`, `/json`, `/file`, `/send`), command history (`Up`/`Down`), and live Raw HTTP / `curl` draft strip |
-| **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions, context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`), recent URL suggestions, slash-command & subcommand completion, and live filesystem path completion for `/file` and `/binary` |
+| **Terminal Command Prompt** | Minimalist **`>`** prompt with step-by-step commands (`POST /login`, `header`, `json`, `file`, `send`), command history (`Up`/`Down`), and live Raw HTTP / `curl` draft strip |
+| **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions, context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`), recent URL suggestions, command & subcommand completion, and live filesystem path completion for `file` and `binary` |
 | **Pre-Flight Validation** | Real-time checks before sending: URL scheme/host/port, RFC 7230 header names & CRLF injection guard, JSON line/column errors, protocol warnings, file readability |
-| **File Uploads & Downloads** | Live filesystem path autocomplete for `/file` and `/binary`, built-in `DirectoryTree` file picker (`Ctrl+O`), and binary/attachment File Cards with `s save` and `d discard` |
+| **File Uploads & Downloads** | Live filesystem path autocomplete for `file` and `binary`, built-in `DirectoryTree` file picker (`Ctrl+O`), and binary/attachment File Cards with `s save` and `d discard` |
 | **Bubble Inspection** | Inspect exact raw wire format & `curl` (`i` with secret-mask toggle), copy as `curl` (`c`), duplicate to composer (`r`), or unified diff two bubbles (`v`) |
 | **Session State & Carry-Over** | Toggleable drawer (`Ctrl+S`) for Cookies, Persistent Headers, `{{variables}}`, and named Snapshots; one-key `p pin` for `Set-Cookie` and JSON auth tokens |
-| **Auto-Save, Search & Export** | Automatic JSONL session saving (pause/resume with `/autosave`), fuzzy in-session & cross-session search (`Ctrl+F`), masked Markdown / `.http` / JSONL exports (`Ctrl+E`), and sequential replay |
+| **Auto-Save, Search & Export** | Automatic JSONL session saving (pause/resume with `autosave`), fuzzy in-session & cross-session search (`Ctrl+F`), masked Markdown / `.http` / JSONL exports (`Ctrl+E`), and sequential replay |
 
 ---
 
@@ -89,7 +89,7 @@ flowchart LR
 - `src/httpchat/http_engine/` — Non-blocking `httpx.AsyncClient` wrapper, HTTP/1.1 wire serializer, multipart payload builder, and `curl` exporter.
 - `src/httpchat/autocomplete/` — IANA header catalog, context-aware value hints, and subsequence fuzzy scorer.
 - `src/httpchat/session/` — Session state manager, carry-over detector, `0600`-secured JSONL/snapshot persistence, search, exporters, and replay.
-- `src/httpchat/commands/` — Interactive prompt parser (`POST /path`, `/header`, `/json`, `/file`, `/send`), `RequestDraft`, and prompt autocomplete.
+- `src/httpchat/commands/` — Interactive prompt parser (`POST /path`, `header`, `json`, `file`, `send`), `RequestDraft`, and prompt autocomplete.
 - `src/httpchat/ui/` — Minimalist Textual TUI widgets and keyboard-first modal screens (`HelpModal`, `BodyEditorModal`, `FilePickerModal`, `StateDrawerModal`, `SearchModal`, `ExportModal`, `InspectModal`, `DiffModal`).
 - `src/httpchat/demo/` — Pure-stdlib local `ThreadingHTTPServer` for offline demos.
 
@@ -102,23 +102,24 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | Command / Shorthand | Effect |
 | --- | --- |
 | `POST /login {"user":"alice"}` | Set HTTP method, URL/path, and optional inline JSON body |
-| `/method <METHOD>` (`/m`) | Set HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) |
-| `/url <URL>` (`/u`) | Set target URL or relative path (autocompletes recent URLs) |
-| `/header <Name: Value>` (`/h`) | Add or update a header (fuzzy IANA + value autocomplete via `Tab`) |
-| `/unheader <Name>` (`/rmh`) | Remove a header from the draft |
-| `/json [payload]` | Set inline JSON body, or open multiline `BodyEditorModal` if omitted |
-| `/form [a=1&b=2]` / `/raw [text]` | Set Form URL-Encoded or Raw Text body (or open multiline editor) |
-| `/body [edit\|clear]` | Open multiline body editor, or clear the current body |
-| `/file [path]` / `/binary [path]` | Attach multipart or binary file (filesystem path autocomplete via `Tab`, or opens `FilePickerModal` if path omitted) |
-| `/curl` | Toggle the live draft preview between Raw HTTP/1.1 and `curl` |
-| `/send` (`/go`) | Validate and send the current draft request |
-| `/clear` (`/reset`) | Reset the current request draft |
-| `/state [cookies\|headers\|snapshots]` | Open State Drawer (`Ctrl+S`), optionally on a specific tab |
-| `/search` | Open fuzzy transcript search modal (`Ctrl+F`) |
-| `/export [md\|http\|jsonl\|replay]` | Open Export / Replay modal (`Ctrl+E`), optionally pre-selecting format |
-| `/autosave [pause\|resume]` (`/save`) | Toggle, pause, or resume automatic session saving |
-| `/help` | Open interactive command reference modal |
-| `/keys` (`/shortcuts`, `/bindings`) | Open keyboard shortcuts reference modal |
+| `https://host/path` or `/path` | Set target URL or relative path directly |
+| `method <METHOD>` (`m`) | Set HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) |
+| `url <URL>` (`u`) | Set target URL or relative path (autocompletes recent URLs) |
+| `header <Name: Value>` (`h`) | Add or update a header (fuzzy IANA + value autocomplete via `Tab`) |
+| `unheader <Name>` (`rmh`) | Remove a header from the draft |
+| `json [payload]` | Set inline JSON body, or open multiline `BodyEditorModal` if omitted |
+| `form [a=1&b=2]` / `raw [text]` | Set Form URL-Encoded or Raw Text body (or open multiline editor) |
+| `body [edit\|clear]` | Open multiline body editor, or clear the current body |
+| `file [path]` / `binary [path]` | Attach multipart or binary file (filesystem path autocomplete via `Tab`, or opens `FilePickerModal` if path omitted) |
+| `curl` | Toggle the live draft preview between Raw HTTP/1.1 and `curl` |
+| `send` (`go`) | Validate and send the current draft request |
+| `clear` (`reset`) | Reset the current request draft |
+| `state [cookies\|headers\|snapshots]` | Open State Drawer (`Ctrl+S`), optionally on a specific tab |
+| `search` | Open fuzzy transcript search modal (`Ctrl+F`) |
+| `export [md\|http\|jsonl\|replay]` | Open Export / Replay modal (`Ctrl+E`), optionally pre-selecting format |
+| `autosave [pause\|resume]` (`save`) | Toggle, pause, or resume automatic session saving |
+| `help` | Open interactive command reference modal |
+| `keys` (`shortcuts`, `bindings`) | Open keyboard shortcuts reference modal |
 
 ---
 

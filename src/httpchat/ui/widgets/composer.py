@@ -74,7 +74,7 @@ class Composer(Vertical):
         with Horizontal(id="prompt-row"):
             yield Static("> ", id="prompt-sigil")
             yield Input(
-                placeholder="Type a command or /help...",
+                placeholder="Type a command or help...",
                 id="prompt-input",
             )
         yield Static("", id="prompt-feedback", markup=False)
@@ -105,7 +105,7 @@ class Composer(Vertical):
         self.refresh_state()
 
     def record_recent_url(self, url: str) -> None:
-        """Track a sent URL for /url autocomplete."""
+        """Track a sent URL for url autocomplete."""
         cleaned = url.strip()
         if cleaned and cleaned not in self._recent_urls:
             self._recent_urls.append(cleaned)
