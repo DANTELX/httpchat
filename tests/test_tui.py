@@ -110,7 +110,7 @@ async def test_tui_live_draft_curl_toggle_and_validation_errors() -> None:
         assert len(app.messages) == 0
 
         # Fix JSON -> draft becomes valid & Ctrl+P toggles curl preview
-        prompt.value = '/json {"ok": true}'
+        prompt.value = 'json {"ok": true}'
         await pilot.press("enter")
         await pilot.pause()
         assert "✓ valid" in str(app.query_one("#draft-header", Static).render())
@@ -134,32 +134,32 @@ async def test_tui_prompt_step_by_step_build_autocomplete_and_send() -> None:
         await pilot.pause()
         assert "POST /echo HTTP/1.1" in str(app.query_one("#draft-preview-text", Static).render())
 
-        await pilot.press("/", "h")
+        await pilot.press("h")
         await pilot.pause()
         p_popup = app.query_one(PromptAutocompletePopup)
         assert p_popup.is_open is True
         await pilot.press("tab")
         await pilot.pause()
-        assert prompt.value == "/header "
+        assert prompt.value == "header "
 
         await pilot.press("c", "t", "y", "tab")
         await pilot.pause()
-        assert prompt.value == "/header Content-Type: "
+        assert prompt.value == "header Content-Type: "
 
         await pilot.press("j", "s", "o", "n", "tab")
         await pilot.pause()
-        assert prompt.value == "/header Content-Type: application/json"
+        assert prompt.value == "header Content-Type: application/json"
         await pilot.press("enter")
         await pilot.pause()
         assert "Content-Type: application/json" in str(
             app.query_one("#draft-preview-text", Static).render()
         )
 
-        prompt.value = '/json {"name":"alice"}'
+        prompt.value = 'json {"name":"alice"}'
         await pilot.press("enter")
         await pilot.pause()
 
-        prompt.value = "/send"
+        prompt.value = "send"
         await pilot.press("enter")
         await pilot.pause(0.1)
 
@@ -182,7 +182,7 @@ async def test_tui_prompt_history_clear_and_body_editor() -> None:
         await pilot.pause()
         assert prompt.value == "PUT /items/7"
 
-        prompt.value = "/body"
+        prompt.value = "body"
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(app.screen, BodyEditorModal)
@@ -191,7 +191,7 @@ async def test_tui_prompt_history_clear_and_body_editor() -> None:
         await pilot.pause()
         assert composer.draft.body.content == '{"active": true}'
 
-        prompt.value = "/clear"
+        prompt.value = "clear"
         await pilot.press("enter")
         await pilot.pause()
         assert composer.draft.url == ""
@@ -270,7 +270,7 @@ async def test_tui_inspect_duplicate_and_diff_bubbles() -> None:
     async with app.run_test() as pilot:
         composer = app.query_one(Composer)
         prompt = app.query_one("#prompt-input", Input)
-        prompt.value = "/header Authorization: Bearer secret-123"
+        prompt.value = "header Authorization: Bearer secret-123"
         await pilot.press("enter")
         prompt.value = "GET /v1"
         await pilot.press("enter")
@@ -419,9 +419,10 @@ async def test_tui_minimal_welcome_and_placeholder(tmp_path: Path) -> None:
         await pilot.pause()
         welcome = str(app.query_one("#empty-state", Static).render())
         assert "httpchat" in welcome
-        assert "/help" in welcome
+        assert "help" in welcome
+        assert "/help" not in welcome
         assert "|__" not in welcome
-        assert app.query_one("#prompt-input", Input).placeholder == "Type a command or /help..."
+        assert app.query_one("#prompt-input", Input).placeholder == "Type a command or help..."
 
 
 async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
@@ -434,15 +435,16 @@ async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
     )
     async with app.run_test(size=(120, 38)) as pilot:
         prompt = app.query_one("#prompt-input", Input)
-        prompt.value = "/help"
+        prompt.value = "help"
         await pilot.press("enter")
         await pilot.pause()
 
         assert isinstance(app.screen, HelpModal)
         assert app.screen.query_one("#help-tab-commands").has_class("active")
         content = str(app.screen.query_one("#help-content", Static).render())
-        assert "/state" in content
-        assert "/keys" in content
+        assert "state" in content
+        assert "keys" in content
+        assert "/state" not in content
 
         await pilot.press("2")
         await pilot.pause()
@@ -458,7 +460,7 @@ async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
         await pilot.pause()
         assert not isinstance(app.screen, HelpModal)
 
-        prompt.value = "/keys"
+        prompt.value = "keys"
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(app.screen, HelpModal)
@@ -487,7 +489,7 @@ async def test_tui_file_path_autocomplete_chaining(
     async with app.run_test(size=(120, 38)) as pilot:
         prompt = app.query_one("#prompt-input", Input)
         prompt.focus()
-        prompt.value = "/file pay"
+        prompt.value = "file pay"
         await pilot.pause()
 
         popup = app.query_one("#prompt-autocomplete", PromptAutocompletePopup)
@@ -495,12 +497,12 @@ async def test_tui_file_path_autocomplete_chaining(
 
         await pilot.press("tab")
         await pilot.pause()
-        assert prompt.value == "/file payloads/"
+        assert prompt.value == "file payloads/"
         assert popup.display is True
 
         await pilot.press("tab")
         await pilot.pause()
-        assert prompt.value == "/file payloads/sample.json"
+        assert prompt.value == "file payloads/sample.json"
 
 
 async def test_tui_autosave_pause_and_resume(tmp_path: Path) -> None:
@@ -520,7 +522,7 @@ async def test_tui_autosave_pause_and_resume(tmp_path: Path) -> None:
         assert "REC" not in initial_status
 
         prompt = app.query_one("#prompt-input", Input)
-        prompt.value = "/autosave pause"
+        prompt.value = "autosave pause"
         await pilot.press("enter")
         await pilot.pause()
         assert app.autosave is False
@@ -533,7 +535,7 @@ async def test_tui_autosave_pause_and_resume(tmp_path: Path) -> None:
         assert len(app.messages) == 2
         assert len(storage.load_session("autosave-test").messages) == 0
 
-        prompt.value = "/autosave resume"
+        prompt.value = "autosave resume"
         await pilot.press("enter")
         await pilot.pause()
         assert app.autosave is True
