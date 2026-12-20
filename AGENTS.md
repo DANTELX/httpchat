@@ -20,7 +20,7 @@ src/httpchat/
 ├── cli.py                   # Entry point (--demo, --session, --export, --replay)
 ├── models.py                # Pydantic v2 schemas (requests, responses, cookies, transcripts, snapshots)
 ├── commands/
-│   └── parser.py            # Prompt command parser, RequestDraft model, SLASH_COMMANDS & completions
+│   └── parser.py            # Prompt command parser, RequestDraft model, COMMANDS & completions
 ├── autocomplete/
 │   ├── headers_db.py        # 48+ IANA request headers and context-aware value suggestions
 │   └── fuzzy.py             # Subsequence fuzzy matcher and ranking
@@ -47,7 +47,7 @@ src/httpchat/
     │   ├── composer.py      # > command prompt, history, live Raw HTTP/curl draft preview strip
     │   └── autocomplete_popup.py # Column-aligned Tab/Up/Down autocomplete popup
     └── modals/
-        ├── help_modal.py    # /help (Commands) & /keys (Shortcuts) tabbed modal
+        ├── help_modal.py    # help (Commands) & keys (Shortcuts) tabbed modal
         ├── state_drawer.py  # Ctrl+S Cookies, Persistent Headers/Vars & Snapshots modal
         ├── body_editor.py   # Multiline JSON / Form / Raw body editor
         ├── file_picker.py   # Ctrl+O DirectoryTree modal for multipart/binary/save paths
@@ -66,20 +66,20 @@ docs/screenshots/            # welcome.svg, chat_main.svg, raw_preview.svg, stat
 ## UI & Design Principles
 
 - **Terminal-native minimalism:** Avoid heavy GUI chrome (oversized buttons, nested bordered boxes, ASCII art clutter, noisy keybind footers). Keep interfaces clean, quiet, and hairline-separated.
-- **Prompt-first composer:** The bottom `>` prompt updates a live **Raw HTTP/1.1** (or `curl`) draft strip above it via slash commands (`/method`, `/header`, `/json`, `/file`, `/send`, `/help`, `/keys`, `/autosave`) or HTTP shorthands (`POST /login {"user":"alice"}`).
+- **Prompt-first composer:** The bottom `>` prompt updates a live **Raw HTTP/1.1** (or `curl`) draft strip above it via prompt commands (`method`, `header`, `json`, `file`, `send`, `help`, `keys`, `autosave`) or HTTP shorthands (`POST /login {"user":"alice"}`, `/path`).
 - **Chat layout symmetry:**
   - Outgoing `RequestBubble`: right-aligned in the viewport, text right-aligned (`text-align: right`) flush against its right cyan accent bar (`#58d1eb`).
   - Incoming `ResponseBubble`: left-aligned, status-color-coded left bar (`#4ade80` `2xx`, `#58d1eb` `3xx`, `#fbbf24` `4xx`, `#f87171` `5xx`/error), auto-collapsed at `>15` lines or `>2 KB`.
 - **Contrast-audited dark palette:** Stick to legible dark-terminal colors from [app.tcss](src/httpchat/ui/app.tcss): `#e6edf3` (primary), `#f8fafc` (highlight), `#9ca3af` (muted), `#58d1eb` (cyan), `#4ade80` (green), `#fbbf24` (amber), `#f87171` (red). Avoid harsh ANSI defaults (`green`, `red`, `cyan`) or double-dimmed text.
-- **Quiet bottom bar & reference modal:** Keep `KeyBar` minimal (`^⏎ send · /help commands · /keys shortcuts · ^q quit`) and surface complete command/keybinding documentation in `HelpModal`.
-- **Transparent auto-save:** Top `StatusBar` shows `auto-save` / `auto-save paused` (enabled by default), controlled via `/autosave [pause|resume]`.
+- **Quiet bottom bar & reference modal:** Keep `KeyBar` minimal (`^⏎ send · help commands · keys shortcuts · ^q quit`) and surface complete command/keybinding documentation in `HelpModal`.
+- **Transparent auto-save:** Top `StatusBar` shows `auto-save` / `auto-save paused` (enabled by default), controlled via `autosave [pause|resume]`.
 
 ---
 
 ## Common Extension Patterns
 
-### Adding a Slash Command
-1. Add the `CommandKind` literal value, `CommandSpec` entry in `SLASH_COMMANDS`, execution branch in `execute_prompt_command()`, and completions in `suggest_prompt_completions()` inside [src/httpchat/commands/parser.py](src/httpchat/commands/parser.py). (`HelpModal` renders `SLASH_COMMANDS` dynamically.)
+### Adding a Prompt Command
+1. Add the `CommandKind` literal value, `CommandSpec` entry in `COMMANDS`, execution branch in `execute_prompt_command()`, and completions in `suggest_prompt_completions()` inside [src/httpchat/commands/parser.py](src/httpchat/commands/parser.py). (`HelpModal` renders `COMMANDS` dynamically.)
 2. If the command triggers app/modal behavior (beyond updating `RequestDraft`), include its `CommandKind` in the delegated set in `Composer._on_prompt_submitted()` inside [src/httpchat/ui/widgets/composer.py](src/httpchat/ui/widgets/composer.py) and handle it in `HttpChatApp._on_command_action_requested()` inside [src/httpchat/ui/app.py](src/httpchat/ui/app.py).
 3. Add parser tests in [tests/test_commands.py](tests/test_commands.py), TUI Pilot tests in [tests/test_tui.py](tests/test_tui.py), and document it in [README.md](README.md).
 
