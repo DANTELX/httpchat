@@ -10,6 +10,7 @@
 - **Right-side accent bar (`┃`):** Outgoing HTTP requests right-aligned flush against a cyan bar (method, URL, headers, body size).
 - **Left-side status bar (`┃`):** Status-color-coded server responses (`2xx`/`3xx`/`4xx`/`5xx`), latency, formatted & syntax-highlighted JSON/HTML/XML/form bodies (toggleable pretty/raw per bubble with `f` or globally with `format`), auto-collapsed long payloads, and inline binary file actions (`s save  d discard`).
 - **Terminal-native command prompt:** Clean **`>`** CLI prompt with a live Raw HTTP / `curl` draft strip above it, step-by-step commands (`header`, `json`, `file`, `state`, `help`, `keys`, `send`), command history (`Up`/`Down`), and column-aligned fuzzy autocomplete (`Tab`) including filesystem paths.
+- **Keyboard-only workflow:** Context-aware bottom `KeyBar`, `Ctrl+Up`/`Ctrl+Down` and `j`/`k` bubble navigation, `Esc` straight back to the prompt, and terminal-safe modal shortcuts (`Ctrl+S`, `Ctrl+T`, `Backspace`).
 - **Session auto-save & memory:** Automatic JSONL session saving (pause/resume with `autosave`), editable cookies/headers/variables, one-key auth carry-over (`p pin`), named `0600` snapshots, fuzzy search, masked exports, and replay.
 
 ---
@@ -61,7 +62,8 @@ httpchat https://httpbin.org --session debug-session
 
 | Area | Capabilities |
 | --- | --- |
-| **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, formatted & syntax-highlighted bodies (pretty/raw toggle via `f` or `format`), automatic collapsing (`>15` lines or `>2 KB`) with `h` (headers), `b` (body), or `Space`/`Enter` (both) expand/collapse |
+| **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, formatted & syntax-highlighted bodies (pretty/raw toggle via `f` or `format`), automatic collapsing (`>8` headers, `>15` lines, or `>2 KB`) with `h` (headers), `b` (body), or `Space`/`Enter` (both) expand/collapse |
+| **Keyboard-Only Workflow** | Context-aware `KeyBar`, `Ctrl+Up`/`Ctrl+Down` and `j`/`k` bubble navigation, `Esc` back to prompt, `PageUp`/`PageDown` scrolling from prompt, and terminal-safe modal shortcuts (`Ctrl+S`, `Ctrl+T`, `Backspace`) |
 | **Terminal Command Prompt** | Minimalist **`>`** prompt with step-by-step commands (`POST /login`, `header`, `json`, `file`, `send`), command history (`Up`/`Down`), and live Raw HTTP / `curl` draft strip |
 | **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions, context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`), recent URL suggestions, command & subcommand completion, and live filesystem path completion for `file` and `binary` |
 | **Pre-Flight Validation** | Real-time checks before sending: URL scheme/host/port, RFC 7230 header names & CRLF injection guard, JSON line/column errors, protocol warnings, file readability |
@@ -90,7 +92,7 @@ flowchart LR
 - `src/httpchat/autocomplete/` — IANA header catalog, context-aware value hints, and subsequence fuzzy scorer.
 - `src/httpchat/session/` — Session state manager, carry-over detector, `0600`-secured JSONL/snapshot persistence, search, exporters, and replay.
 - `src/httpchat/commands/` — Interactive prompt parser (`POST /path`, `header`, `json`, `file`, `send`), `RequestDraft`, and prompt autocomplete.
-- `src/httpchat/ui/` — Minimalist Textual TUI widgets and keyboard-first modal screens (`HelpModal`, `BodyEditorModal`, `FilePickerModal`, `StateDrawerModal`, `SearchModal`, `ExportModal`, `InspectModal`, `DiffModal`).
+- `src/httpchat/ui/` — Minimalist Textual TUI widgets, stdlib body pretty-printing & Rich syntax highlighting (`formatting.py`), and keyboard-first modal screens (`HelpModal`, `BodyEditorModal`, `FilePickerModal`, `StateDrawerModal`, `SearchModal`, `ExportModal`, `InspectModal`, `DiffModal`).
 - `src/httpchat/demo/` — Pure-stdlib local `ThreadingHTTPServer` for offline demos.
 
 ---
@@ -119,7 +121,7 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `search` | Open fuzzy transcript search modal (`Ctrl+F`) |
 | `export [md\|http\|jsonl\|replay]` | Open Export / Replay modal (`Ctrl+E`), optionally pre-selecting format |
 | `autosave [pause\|resume]` (`save`) | Toggle, pause, or resume automatic session saving |
-| `help` | Open interactive command reference modal |
+| `help` (`?`) | Open interactive command reference modal |
 | `keys` (`shortcuts`, `bindings`) | Open keyboard shortcuts reference modal |
 
 ---
@@ -147,7 +149,8 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `v` | Focused Bubble | Unified diff against another bubble |
 | `p` | Response Bubble | Pin detected `Set-Cookie` / Bearer token to session state |
 | `s` / `d` | Binary File Card | Save payload to disk or discard buffer |
-| `Esc` | Focused Bubble | Return focus directly to the command prompt |
+| `Esc` | Focused Bubble / State Drawer | Return to command prompt from bubbles, or from State Drawer add-input to table (then close) |
+| `Tab` / `Shift+Tab` | Export Modal | Cycle export format (`md`, `http`, `jsonl`, `replay`) |
 | `Ctrl+S` / `Ctrl+T` | Body Editor / Export | Apply Body Editor (`Ctrl+S` or `Ctrl+Enter`), cycle mode or toggle secret mask (`Ctrl+T`) |
 | `Backspace` / `Ctrl+Up` | File Picker Tree | Navigate up to the parent directory |
 | `Ctrl+Q` | Anywhere | Quit `httpchat` |
@@ -163,7 +166,7 @@ httpchat --demo
 # Start or resume a named session
 httpchat https://api.example.com --session auth-debug
 
-# Export a recorded transcript non-interactively (secrets masked by default)
+# Export a recorded transcript non-interactively (secrets masked by default; pass --unmask to include them)
 httpchat --export ~/.config/httpchat/sessions/auth-debug.jsonl --format md --out report.md
 httpchat --export ~/.config/httpchat/sessions/auth-debug.jsonl --format http --out requests.http
 
