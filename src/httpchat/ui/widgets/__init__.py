@@ -9,6 +9,7 @@ from httpchat.ui.widgets.bubble import (
 )
 from httpchat.ui.widgets.chat_viewport import ChatArea, ChatViewport, ScrollToBottomButton
 from httpchat.ui.widgets.composer import Composer
+from httpchat.ui.widgets.mascot import WelcomeBanner
 from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
 __all__ = [
@@ -22,5 +23,6 @@ __all__ = [
     "ResponseBubble",
     "ScrollToBottomButton",
     "StatusBar",
+    "WelcomeBanner",
     "compute_collapsed_preview",
 ]
