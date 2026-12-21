@@ -18,6 +18,7 @@ from httpchat.ui.modals.search_modal import SearchModal
 from httpchat.ui.modals.state_drawer import StateDrawerModal
 from httpchat.ui.widgets.autocomplete_popup import PromptAutocompletePopup
 from httpchat.ui.widgets.bubble import RequestBubble, ResponseBubble
+from httpchat.ui.widgets.chat_viewport import ChatViewport, ScrollToBottomButton
 from httpchat.ui.widgets.composer import Composer
 from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
@@ -948,3 +949,105 @@ async def test_tui_modal_keyboard_only_flows(tmp_path: Path) -> None:
         assert path_inp.value == str(sample)
         await pilot.press("escape")
         await pilot.pause()
+
+
+async def test_tui_scroll_to_bottom_button_and_shortcuts() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        vp = app.query_one(ChatViewport)
+        btn = app.query_one("#scroll-to-bottom", ScrollToBottomButton)
+
+        # 1. Hidden on initial empty screen
+        await pilot.pause()
+        assert btn.display is False
+
+        # 2. Send two requests and expand the long bubble so the viewport overflows
+        prompt.value = "GET /long"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        bubbles = list(app.query(ResponseBubble))
+        assert len(bubbles) == 2
+
+        bubbles[0].focus()
+        await pilot.press("b")
+        await pilot.pause()
+        await pilot.press("escape")
+        await pilot.pause()
+
+        assert vp.max_scroll_y > 0
+        vp.scroll_end(animate=False)
+        await pilot.pause()
+        assert btn.display is False
+
+        # 3. Scroll up from prompt -> button appears and does not block clicks to its left
+        await pilot.press("pageup")
+        await pilot.pause()
+        assert vp.scroll_offset.y < vp.max_scroll_y
+        assert btn.display is True
+        assert btn.region.right < vp.vertical_scrollbar.region.x
+        left_widget, _ = app.screen.get_widget_at(5, btn.region.y)
+        assert left_widget is not btn
+
+        # 4. Clicking button while prompt is focused scrolls to bottom & keeps prompt focus
+        await pilot.click("#scroll-to-bottom")
+        await pilot.pause()
+        assert vp.is_vertical_scroll_end is True
+        assert btn.display is False
+        assert prompt.has_focus is True
+
+        # 5. Clicking button while a bubble is focused scrolls to bottom & focuses latest bubble
+        bubbles[0].scroll_visible(animate=False)
+        bubbles[0].focus(scroll_visible=False)
+        await pilot.pause()
+        assert btn.display is True
+        await pilot.click("#scroll-to-bottom")
+        await pilot.pause()
+        assert vp.is_vertical_scroll_end is True
+        assert btn.display is False
+        assert app.focused is bubbles[-1]
+
+        # 6. Pressing 'G' and 'End' while browsing bubbles jumps to latest & hides button
+        bubbles[0].scroll_visible(animate=False)
+        bubbles[0].focus(scroll_visible=False)
+        await pilot.pause()
+        assert btn.display is True
+        await pilot.press("G")
+        await pilot.pause()
+        assert vp.is_vertical_scroll_end is True
+        assert app.focused is bubbles[-1]
+        assert btn.display is False
+
+        bubbles[0].scroll_visible(animate=False)
+        bubbles[0].focus(scroll_visible=False)
+        await pilot.pause()
+        assert btn.display is True
+        await pilot.press("end")
+        await pilot.pause()
+        assert vp.is_vertical_scroll_end is True
+        assert app.focused is bubbles[-1]
+        assert btn.display is False
+
+        # 7. 'G' and 'End' in prompt behave normally (do not steal focus)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert prompt.has_focus is True
+        await pilot.press("G")
+        await pilot.pause()
+        assert prompt.value == "G"
+        await pilot.press("end")
+        await pilot.pause()
+        assert prompt.has_focus is True
+
+        # 8. Clearing messages so content fits hides the button
+        vp.clear_messages()
+        await pilot.pause()
+        assert vp.max_scroll_y == 0
+        assert btn.display is False

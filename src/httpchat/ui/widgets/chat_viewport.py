@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import Literal
 
+from textual import events, on
 from textual.app import ComposeResult
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Container, Horizontal, VerticalScroll
+from textual.geometry import Size
+from textual.message import Message
 from textual.widgets import Static
 
 from httpchat.models import RequestMessage, ResponseMessage
@@ -13,13 +16,73 @@ from httpchat.session.state import CarryOverSuggestions
 from httpchat.ui.widgets.bubble import MessageBubble, RequestBubble, ResponseBubble
 
 
+class ScrollToBottomButton(Static):
+    """Floating arrow-down button overlaid in the bottom-right corner of the chat viewport."""
+
+    can_focus = False
+
+    class Pressed(Message):
+        """Emitted when the user clicks the scroll-to-bottom button."""
+
+    def __init__(self) -> None:
+        super().__init__("↓", id="scroll-to-bottom", markup=False)
+        self.tooltip = "Scroll to latest bubble"
+        self.display = False
+
+    def on_click(self, event: events.Click) -> None:
+        event.stop()
+        self.post_message(self.Pressed())
+
+
 class ChatViewport(VerticalScroll):
     """Scrollable viewport displaying request bubbles on the right and responses on the left."""
+
+    class ScrollStateChanged(Message):
+        """Emitted when the scroll-to-bottom button visibility should change."""
+
+        def __init__(self, show_scroll_to_bottom: bool) -> None:
+            super().__init__()
+            self.show_scroll_to_bottom = show_scroll_to_bottom
 
     def __init__(self) -> None:
         super().__init__(id="chat-viewport")
         self._empty_banner: Static | None = None
         self._default_pretty_output: bool = True
+        self._show_scroll_to_bottom: bool = False
+
+    def _sync_scroll_indicator(self) -> None:
+        should_show = (
+            bool(self.size)
+            and bool(self.bubbles())
+            and self.max_scroll_y > 0
+            and self.scroll_offset.y < self.max_scroll_y
+        )
+        if should_show != self._show_scroll_to_bottom:
+            self._show_scroll_to_bottom = should_show
+            self.post_message(self.ScrollStateChanged(should_show))
+
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        super().watch_scroll_y(old_value, new_value)
+        self._sync_scroll_indicator()
+
+    def watch_virtual_size(self, old_value: Size, new_value: Size) -> None:
+        self._sync_scroll_indicator()
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._sync_scroll_indicator()
+
+    def scroll_to_latest(self, *, focus_latest: bool = False) -> None:
+        """Scroll to the bottom of the chat viewport, optionally focusing the latest bubble."""
+        if focus_latest:
+            items = self.bubbles()
+            if items:
+                items[-1].focus(scroll_visible=False)
+        self.scroll_end(animate=False)
+        self._sync_scroll_indicator()
+
+    def action_scroll_end(self) -> None:
+        """Jump to the bottom of the viewport, focusing the latest bubble if browsing bubbles."""
+        self.scroll_to_latest(focus_latest=isinstance(self.app.focused, MessageBubble))
 
     def compose(self) -> ComposeResult:
         banner = Static(
@@ -125,3 +188,26 @@ class ChatViewport(VerticalScroll):
             row.remove()
         if self._empty_banner is not None:
             self._empty_banner.display = True
+        self._sync_scroll_indicator()
+
+
+class ChatArea(Container):
+    """Layered container overlaying the scroll-to-bottom button over ChatViewport."""
+
+    def __init__(self) -> None:
+        super().__init__(id="chat-area")
+
+    def compose(self) -> ComposeResult:
+        yield ChatViewport()
+        yield ScrollToBottomButton()
+
+    @on(ChatViewport.ScrollStateChanged)
+    def _on_viewport_scroll_state_changed(self, event: ChatViewport.ScrollStateChanged) -> None:
+        event.stop()
+        self.query_one(ScrollToBottomButton).display = event.show_scroll_to_bottom
+
+    @on(ScrollToBottomButton.Pressed)
+    def _on_scroll_to_bottom_pressed(self, event: ScrollToBottomButton.Pressed) -> None:
+        event.stop()
+        viewport = self.query_one(ChatViewport)
+        viewport.scroll_to_latest(focus_latest=isinstance(self.app.focused, MessageBubble))

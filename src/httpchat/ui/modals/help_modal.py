@@ -42,6 +42,7 @@ _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         "Focused Chat Bubble",
         (
             ("j / k  or  [ / ]", "Focus next / previous chat bubble"),
+            ("G / End", "Scroll to the latest bubble at the bottom"),
             ("h", "Expand or collapse truncated headers"),
             ("b", "Expand or collapse truncated body"),
             ("f", "Toggle pretty (formatted + highlighted) vs. raw body"),

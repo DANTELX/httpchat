@@ -7,11 +7,12 @@ from httpchat.ui.widgets.bubble import (
     ResponseBubble,
     compute_collapsed_preview,
 )
-from httpchat.ui.widgets.chat_viewport import ChatViewport
+from httpchat.ui.widgets.chat_viewport import ChatArea, ChatViewport, ScrollToBottomButton
 from httpchat.ui.widgets.composer import Composer
 from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
 __all__ = [
+    "ChatArea",
     "ChatViewport",
     "Composer",
     "KeyBar",
@@ -19,6 +20,7 @@ __all__ = [
     "PromptAutocompletePopup",
     "RequestBubble",
     "ResponseBubble",
+    "ScrollToBottomButton",
     "StatusBar",
     "compute_collapsed_preview",
 ]

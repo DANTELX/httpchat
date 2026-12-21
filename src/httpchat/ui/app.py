@@ -41,7 +41,7 @@ from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
 from httpchat.ui.modals.search_modal import SearchModal
 from httpchat.ui.modals.state_drawer import StateDrawerModal
 from httpchat.ui.widgets.bubble import MessageBubble, ResponseBubble
-from httpchat.ui.widgets.chat_viewport import ChatViewport
+from httpchat.ui.widgets.chat_viewport import ChatArea, ChatViewport
 from httpchat.ui.widgets.composer import Composer
 from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
@@ -74,6 +74,7 @@ class HttpChatApp(App[None]):
         Binding("c", "copy_bubble_curl", "Copy curl", show=False),
         Binding("r", "duplicate_bubble", "Duplicate", show=False),
         Binding("v", "diff_bubble", "Diff", show=False),
+        Binding("G", "scroll_to_latest", "Latest Bubble", show=False),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
@@ -119,7 +120,7 @@ class HttpChatApp(App[None]):
             header_count=len(self.state.persistent_headers),
             var_count=len(self.state.variables),
         )
-        yield ChatViewport()
+        yield ChatArea()
         yield Composer(base_url=self.base_url, variables=self.state.variables)
         yield KeyBar()
 
@@ -375,6 +376,13 @@ class HttpChatApp(App[None]):
         target = items[min(len(items) - 1, idx + 1)]
         target.scroll_visible(animate=False)
         target.focus()
+
+    def action_scroll_to_latest(self) -> None:
+        """Scroll to the bottom of the chat viewport (and focus latest bubble when browsing)."""
+        if not isinstance(self.focused, (MessageBubble, ChatViewport)):
+            return
+        viewport = self.query_one(ChatViewport)
+        viewport.scroll_to_latest(focus_latest=isinstance(self.focused, MessageBubble))
 
     def _selected_bubble_message(self) -> RequestMessage | ResponseMessage | None:
         focused = self.focused

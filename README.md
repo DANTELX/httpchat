@@ -62,7 +62,7 @@ httpchat https://httpbin.org --session debug-session
 
 | Area | Capabilities |
 | --- | --- |
-| **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, formatted & syntax-highlighted bodies (pretty/raw toggle via `f` or `format`), automatic collapsing (`>8` headers, `>15` lines, or `>2 KB`) with `h` (headers), `b` (body), or `Space`/`Enter` (both) expand/collapse |
+| **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, formatted & syntax-highlighted bodies (pretty/raw toggle via `f` or `format`), automatic collapsing (`>8` headers, `>15` lines, or `>2 KB`) with `h` (headers), `b` (body), or `Space`/`Enter` (both) expand/collapse, and a floating `↓` button to jump to the latest bubble when scrolled up |
 | **Keyboard-Only Workflow** | Context-aware `KeyBar`, `Ctrl+Up`/`Ctrl+Down` and `j`/`k` bubble navigation, `Esc` back to prompt, `PageUp`/`PageDown` scrolling from prompt, and terminal-safe modal shortcuts (`Ctrl+S`, `Ctrl+T`, `Backspace`) |
 | **Terminal Command Prompt** | Minimalist **`>`** prompt with step-by-step commands (`POST /login`, `header`, `json`, `file`, `send`), command history (`Up`/`Down`), and live Raw HTTP / `curl` draft strip |
 | **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions, context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`), recent URL suggestions, command & subcommand completion, and live filesystem path completion for `file` and `binary` |
@@ -140,6 +140,7 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `PageUp` / `PageDown` | Command Prompt | Scroll chat history while staying in the prompt |
 | `Ctrl+Up` / `Ctrl+Down` | Anywhere | Jump to bubbles and step up/down (returns to prompt after last bubble) |
 | `j` / `k` or `[` / `]` | Focused Bubble | Focus next / previous chat bubble |
+| `G` / `End` | Focused Bubble / Viewport | Scroll to the latest bubble at the bottom |
 | `h` / `b` | Focused Bubble | Expand or collapse truncated headers (`h`) or body (`b`) independently |
 | `f` | Focused Bubble | Toggle pretty (formatted + syntax-highlighted) vs. raw body output |
 | `Space` / `Enter` | Focused Bubble | Expand or collapse both truncated headers and body |
