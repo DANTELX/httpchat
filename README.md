@@ -61,7 +61,7 @@ httpchat https://httpbin.org --session debug-session
 
 | Area | Capabilities |
 | --- | --- |
-| **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, automatic collapsing (`>15` lines or `>2 KB`) with `Space`/`Enter` expand/collapse |
+| **Chat-Style HTTP Viewport** | Right-aligned requests, left-aligned status-colored responses, automatic collapsing (`>15` lines or `>2 KB`) with `h` (headers), `b` (body), or `Space`/`Enter` (both) expand/collapse |
 | **Terminal Command Prompt** | Minimalist **`>`** prompt with step-by-step commands (`POST /login`, `header`, `json`, `file`, `send`), command history (`Up`/`Down`), and live Raw HTTP / `curl` draft strip |
 | **Fuzzy Autocomplete** | 48+ standard IANA request headers with inline descriptions, context-aware value hints (`Content-Type`, `Accept`, `Authorization`, `Cache-Control`), recent URL suggestions, command & subcommand completion, and live filesystem path completion for `file` and `binary` |
 | **Pre-Flight Validation** | Real-time checks before sending: URL scheme/host/port, RFC 7230 header names & CRLF injection guard, JSON line/column errors, protocol warnings, file readability |
@@ -134,7 +134,8 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `Ctrl+E` | Anywhere | Export (Markdown / `.http` / JSONL) or Replay session |
 | `Ctrl+O` | Anywhere | Open built-in File Picker to attach a file |
 | `Tab` / `Up` / `Down` | Command Prompt | Navigate and accept command, header, value, URL, or file path autocomplete |
-| `Space` / `Enter` | Focused Bubble | Expand or collapse truncated headers/body |
+| `h` / `b` | Focused Bubble | Expand or collapse truncated headers (`h`) or body (`b`) independently |
+| `Space` / `Enter` | Focused Bubble | Expand or collapse both truncated headers and body |
 | `i` | Focused Bubble | Inspect raw HTTP wire format and `curl` command |
 | `c` | Focused Bubble | Copy request as masked `curl` command |
 | `r` | Focused Bubble | Duplicate request back into Composer |
