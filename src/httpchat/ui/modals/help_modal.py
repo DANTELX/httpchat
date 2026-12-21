@@ -39,7 +39,9 @@ _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Focused Chat Bubble",
         (
-            ("Space / Enter", "Expand or collapse truncated headers and body"),
+            ("h", "Expand or collapse truncated headers"),
+            ("b", "Expand or collapse truncated body"),
+            ("Space / Enter", "Expand or collapse both headers and body"),
             ("i", "Inspect exact raw wire format and curl command"),
             ("c", "Copy request as curl (secrets masked by default)"),
             ("r", "Load request back into the draft prompt"),
