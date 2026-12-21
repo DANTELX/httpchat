@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/DANTELX/httpchat/blob/main/LICENSE)
 [![Code style: Ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://docs.astral.sh/ruff/)
 
-[Why httpchat?](#why-httpchat) · [Quickstart](#try-it-in-30-seconds) · [Screenshots](#see-it-in-action) · [Themes](#themes--configuration) · [Reference](#command--shortcut-reference) · [CLI](#cli-automation)
+[Why httpchat?](#why-httpchat) · [Quickstart](#try-it-in-30-seconds) · [Screenshots](#see-it-in-action) · [Themes](#themes--configuration) · [Reference](#command--shortcut-reference) · [CLI](#cli-automation) · [PyPI](https://pypi.org/project/httpchat/)
 
 </div>
 
