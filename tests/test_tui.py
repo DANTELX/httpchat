@@ -32,6 +32,10 @@ def _mock_transport() -> httpx.MockTransport:
         if request.url.path == "/long":
             lines = {f"key_{i}": f"value_{i}" for i in range(40)}
             return httpx.Response(200, json=lines)
+        if request.url.path == "/many":
+            extra_headers = {f"X-Hdr-{i:02d}": f"val-{i:02d}" for i in range(12)}
+            lines = {f"key_{i}": f"value_{i}" for i in range(40)}
+            return httpx.Response(200, headers=extra_headers, json=lines)
         if request.url.path == "/echo":
             return httpx.Response(201, json={"received": request.content.decode("utf-8")})
         if request.url.path == "/report.pdf":
@@ -89,6 +93,112 @@ async def test_tui_collapsible_long_response_and_toggle() -> None:
         await pilot.press("enter")
         await pilot.pause()
         assert resp_bubble.expanded is False
+
+
+async def test_tui_independent_header_and_body_expand_collapse() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        prompt.value = "GET /many"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        resp_bubble = app.query_one(ResponseBubble)
+        hdrs_widget = resp_bubble.query_one(f"#hdrs-{resp_bubble.resp.id}", Static)
+        body_widget = resp_bubble.query_one(f"#body-{resp_bubble.resp.id}", Static)
+
+        assert resp_bubble._headers_collapsible is True
+        assert resp_bubble._body_collapsible is True
+        assert resp_bubble.headers_expanded is False
+        assert resp_bubble.body_expanded is False
+        assert resp_bubble.expanded is False
+        assert "X-Hdr-11" not in str(hdrs_widget.render())
+        assert "key_39" not in str(body_widget.render())
+
+        resp_bubble.focus()
+        # Expand only headers with 'h'
+        await pilot.press("h")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is True
+        assert resp_bubble.body_expanded is False
+        assert resp_bubble.expanded is False
+        assert "X-Hdr-11" in str(hdrs_widget.render())
+        assert "key_39" not in str(body_widget.render())
+
+        # Expand body independently with 'b'
+        await pilot.press("b")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is True
+        assert resp_bubble.body_expanded is True
+        assert resp_bubble.expanded is True
+        assert "X-Hdr-11" in str(hdrs_widget.render())
+        assert "key_39" in str(body_widget.render())
+
+        # Collapse only headers with 'h'
+        await pilot.press("h")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is False
+        assert resp_bubble.body_expanded is True
+        assert resp_bubble.expanded is False
+        assert "X-Hdr-11" not in str(hdrs_widget.render())
+        assert "key_39" in str(body_widget.render())
+
+        # Space expands remaining collapsed section, then collapses both
+        await pilot.press("space")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is True
+        assert resp_bubble.body_expanded is True
+        assert resp_bubble.expanded is True
+
+        await pilot.press("space")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is False
+        assert resp_bubble.body_expanded is False
+        assert resp_bubble.expanded is False
+
+        # Clicking inline header/body toggles independently
+        await pilot.click(f"#hdr-tog-{resp_bubble.resp.id}")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is True
+        assert resp_bubble.body_expanded is False
+
+        body_tog = resp_bubble.query_one(f"#body-tog-{resp_bubble.resp.id}", Static)
+        body_tog.scroll_visible(animate=False)
+        await pilot.pause()
+        await pilot.click(f"#body-tog-{resp_bubble.resp.id}")
+        await pilot.pause()
+        assert resp_bubble.headers_expanded is True
+        assert resp_bubble.body_expanded is True
+
+        # RequestBubble with >8 headers and short body: 'h' expands & collapses back; 'b' is no-op
+        prompt.focus()
+        for i in range(10):
+            prompt.value = f"header X-Req-{i}: {i}"
+            await pilot.press("enter")
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        req_bubble = list(app.query(RequestBubble))[1]
+        req_bubble.focus()
+        assert req_bubble._headers_collapsible is True
+        assert req_bubble._body_collapsible is False
+
+        await pilot.press("b")
+        await pilot.pause()
+        assert req_bubble.body_expanded is False
+
+        await pilot.press("h")
+        await pilot.pause()
+        assert req_bubble.headers_expanded is True
+        assert req_bubble.expanded is True
+
+        await pilot.press("h")
+        await pilot.pause()
+        assert req_bubble.headers_expanded is False
+        assert req_bubble.expanded is False
 
 
 async def test_tui_live_draft_curl_toggle_and_validation_errors() -> None:
