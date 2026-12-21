@@ -40,6 +40,7 @@ src/httpchat/
 └── ui/
     ├── app.py               # HttpChatApp (Screen orchestration, bindings, autosave gating, workers)
     ├── app.tcss             # Contrast-audited minimalist Textual stylesheet
+    ├── formatting.py        # Stdlib body pretty-printing (JSON/HTML/XML/form) & Rich Syntax highlighting
     ├── widgets/
     │   ├── status_bar.py    # Top StatusBar (with auto-save indicator) & quiet 4-item KeyBar
     │   ├── chat_viewport.py # Minimal empty banner & scrollable ChatViewport
@@ -66,7 +67,7 @@ docs/screenshots/            # welcome.svg, chat_main.svg, raw_preview.svg, stat
 ## UI & Design Principles
 
 - **Terminal-native minimalism:** Avoid heavy GUI chrome (oversized buttons, nested bordered boxes, ASCII art clutter, noisy keybind footers). Keep interfaces clean, quiet, and hairline-separated.
-- **Prompt-first composer:** The bottom `>` prompt updates a live **Raw HTTP/1.1** (or `curl`) draft strip above it via prompt commands (`method`, `header`, `json`, `file`, `send`, `help`, `keys`, `autosave`) or HTTP shorthands (`POST /login {"user":"alice"}`, `/path`).
+- **Prompt-first composer:** The bottom `>` prompt updates a live **Raw HTTP/1.1** (or `curl`) draft strip above it via prompt commands (`method`, `header`, `json`, `file`, `format`, `send`, `help`, `keys`, `autosave`) or HTTP shorthands (`POST /login {"user":"alice"}`, `/path`).
 - **Chat layout symmetry:**
   - Outgoing `RequestBubble`: right-aligned in the viewport, text right-aligned (`text-align: right`) flush against its right cyan accent bar (`#58d1eb`).
   - Incoming `ResponseBubble`: left-aligned, status-color-coded left bar (`#4ade80` `2xx`, `#58d1eb` `3xx`, `#fbbf24` `4xx`, `#f87171` `5xx`/error), auto-collapsed at `>15` lines or `>2 KB`.
