@@ -107,6 +107,9 @@ def test_command_actions_and_errors() -> None:
         assert keys_res.kind == "open_help"
         assert keys_res.help_tab == "shortcuts"
 
+    assert execute_prompt_command("quit", draft).kind == "quit"
+    assert execute_prompt_command("exit", draft).kind == "quit"
+
     assert execute_prompt_command("body edit", draft).kind == "open_body_editor"
     assert execute_prompt_command("", draft).kind == "noop"
 
@@ -228,6 +231,14 @@ def test_prompt_autocomplete_suggestions() -> None:
     assert theme_cmd_hits and theme_cmd_hits[0].insert_text == "theme"
 
     assert suggest_prompt_completions("theme ", draft) == []
+
+    quit_hits = suggest_prompt_completions("qu", draft)
+    assert quit_hits and quit_hits[0].insert_text == "quit"
+
+    exit_hits = suggest_prompt_completions("exit", draft)
+    assert exit_hits and exit_hits[0].insert_text == "quit"
+
+    assert suggest_prompt_completions("quit ", draft) == []
 
     url_hits = suggest_prompt_completions(
         "url /us",

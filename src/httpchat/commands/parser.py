@@ -38,6 +38,7 @@ CommandKind = Literal[
     "toggle_output_format",
     "toggle_autosave",
     "set_theme",
+    "quit",
     "noop",
     "error",
 ]
@@ -154,6 +155,7 @@ COMMANDS: tuple[CommandSpec, ...] = (
     ),
     CommandSpec("help", ("?",), "help", "Open command reference and shortcuts"),
     CommandSpec("keys", ("shortcuts", "bindings"), "keys", "Show all keyboard shortcuts"),
+    CommandSpec("quit", ("exit",), "quit", "Quit httpchat (or Ctrl+Q)"),
 )
 
 _ALIAS_MAP: dict[str, str] = {}
@@ -416,6 +418,9 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
 
     if canonical == "keys":
         return CommandResult(kind="open_help", help_tab="shortcuts")
+
+    if canonical == "quit":
+        return CommandResult(kind="quit")
 
     return CommandResult(kind="error", message=f"Unhandled command: {canonical}")
 
