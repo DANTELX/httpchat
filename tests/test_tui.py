@@ -4,7 +4,7 @@ from pathlib import Path
 
 import httpx
 from textual.content import Content
-from textual.widgets import Input, OptionList, Static, TextArea
+from textual.widgets import DataTable, DirectoryTree, Input, OptionList, Static, TextArea
 
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
 from httpchat.session.storage import SessionStorage
@@ -19,7 +19,7 @@ from httpchat.ui.modals.state_drawer import StateDrawerModal
 from httpchat.ui.widgets.autocomplete_popup import PromptAutocompletePopup
 from httpchat.ui.widgets.bubble import RequestBubble, ResponseBubble
 from httpchat.ui.widgets.composer import Composer
-from httpchat.ui.widgets.status_bar import StatusBar
+from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
 
 def _mock_transport() -> httpx.MockTransport:
@@ -752,3 +752,199 @@ async def test_tui_autosave_pause_and_resume(tmp_path: Path) -> None:
         await pilot.pause(0.1)
         assert len(app.messages) == 4
         assert len(storage.load_session("autosave-test").messages) == 2
+
+
+async def test_tui_keyboard_navigation_and_context_keybar() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        key_bar = app.query_one(KeyBar)
+        vp = app.query_one("#chat-viewport")
+        await pilot.pause()
+        assert key_bar.mode == "prompt"
+
+        prompt.value = "GET /long"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        bubbles = list(app.query(ResponseBubble))
+        reqs = list(app.query(RequestBubble))
+        assert len(bubbles) == 2 and len(reqs) == 2
+
+        # Ctrl+Up jumps straight from prompt to the newest bubble
+        assert prompt.has_focus
+        await pilot.press("ctrl+up")
+        await pilot.pause()
+        assert app.focused is bubbles[1]
+        assert key_bar.mode == "bubble"
+        assert "pretty/raw" in str(key_bar.render())
+
+        # k steps up, j steps down (clamped at last bubble)
+        await pilot.press("k")
+        await pilot.pause()
+        assert app.focused is reqs[1]
+
+        await pilot.press("k")
+        await pilot.pause()
+        assert app.focused is bubbles[0]
+
+        await pilot.press("j")
+        await pilot.pause()
+        assert app.focused is reqs[1]
+
+        await pilot.press("ctrl+down")
+        await pilot.pause()
+        assert app.focused is bubbles[1]
+
+        # Ctrl+Down past last bubble returns to prompt
+        await pilot.press("ctrl+down")
+        await pilot.pause()
+        assert prompt.has_focus
+        assert key_bar.mode == "prompt"
+
+        # Esc from an older bubble jumps straight back to prompt
+        bubbles[0].focus()
+        await pilot.pause()
+        assert key_bar.mode == "bubble"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert prompt.has_focus
+        assert key_bar.mode == "prompt"
+
+        # Expand long bubble so viewport scrolls, then PageUp/PageDown from prompt scroll viewport
+        bubbles[0].focus()
+        await pilot.press("b")
+        await pilot.pause()
+        await pilot.press("escape")
+        await pilot.pause()
+        assert prompt.has_focus
+        assert vp.max_scroll_y > 0
+        end_y = vp.scroll_y
+        await pilot.press("pageup")
+        await pilot.pause()
+        assert vp.scroll_y < end_y
+        await pilot.press("pagedown")
+        await pilot.pause()
+        assert vp.scroll_y >= end_y or vp.scroll_y > 0
+
+
+async def test_tui_modal_keyboard_only_flows(tmp_path: Path) -> None:
+    nested = tmp_path / "subdir"
+    nested.mkdir()
+    sample = nested / "payload.txt"
+    sample.write_text("hello", encoding="utf-8")
+
+    storage = SessionStorage(config_dir=tmp_path / "cfg")
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="kbd-modals",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        composer = app.query_one(Composer)
+
+        # 1. BodyEditorModal: Ctrl+T cycles mode, Ctrl+S applies (terminal-safe)
+        prompt.value = "body"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, BodyEditorModal)
+        assert app.screen._mode == BodyMode.JSON
+
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        assert app.screen._mode == BodyMode.FORM
+
+        app.screen.query_one("#body-editor-area", TextArea).load_text("a=1&b=2")
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert not isinstance(app.screen, BodyEditorModal)
+        assert composer.draft.body.mode == BodyMode.FORM
+        assert composer.draft.body.content == "a=1&b=2"
+
+        # 2. ExportModal: Tab/Shift+Tab cycle formats, Ctrl+T toggles mask while input focused
+        await pilot.press("ctrl+e")
+        await pilot.pause()
+        assert isinstance(app.screen, ExportModal)
+        assert app.screen._mode == "md"
+        assert app.screen._mask_secrets is True
+
+        await pilot.press("tab")
+        await pilot.pause()
+        assert app.screen._mode == "http"
+
+        await pilot.press("shift+tab")
+        await pilot.pause()
+        assert app.screen._mode == "md"
+
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        assert app.screen._mask_secrets is False
+        assert app.screen.query_one("#export-path-input", Input).has_focus
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # 3. StateDrawerModal: kv submit returns focus to table; Esc blurs input before closing
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert isinstance(app.screen, StateDrawerModal)
+        await pilot.press("2")
+        await pilot.pause()
+        await pilot.press("a")
+        await pilot.pause()
+        kv_inp = app.screen.query_one("#state-kv-input", Input)
+        assert kv_inp.has_focus
+
+        # First Esc returns to table instead of closing modal
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, StateDrawerModal)
+        assert app.screen.query_one("#headers-table", DataTable).has_focus
+
+        # Submitting a variable focuses #vars-table
+        await pilot.press("a")
+        await pilot.pause()
+        kv_inp.value = "token=abc123"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.screen.query_one("#vars-table", DataTable).has_focus
+
+        # Submitting a header focuses #headers-table
+        await pilot.press("a")
+        await pilot.pause()
+        kv_inp.value = "X-Custom: yes"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.screen.query_one("#headers-table", DataTable).has_focus
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, StateDrawerModal)
+
+        # 4. FilePickerModal: Ctrl+Up / Backspace go up to parent dir; FileSelected focuses input
+        modal = FilePickerModal(mode="open", start_dir=nested)
+        app.push_screen(modal)
+        await pilot.pause()
+        assert modal._current_dir == nested.resolve()
+
+        tree = modal.query_one("#file-tree", DirectoryTree)
+        tree.focus()
+        await pilot.pause()
+        await pilot.press("backspace")
+        await pilot.pause()
+        assert modal._current_dir == tmp_path.resolve()
+
+        modal._on_file_selected(DirectoryTree.FileSelected(tree, sample))
+        await pilot.pause()
+        path_inp = modal.query_one("#file-path-input", Input)
+        assert path_inp.has_focus
+        assert path_inp.value == str(sample)
+        await pilot.press("escape")
+        await pilot.pause()
