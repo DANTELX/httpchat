@@ -1,14 +1,15 @@
 <div align="center">
 
-<img src="docs/assets/ping.gif" alt="Ping — animated httpchat mascot" width="160" height="120" />
+<img src="https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/assets/ping.gif" alt="Ping — animated httpchat mascot" width="160" height="120" />
 
 # httpchat
 
 **Talk to your APIs like a conversation — the speed of `curl`, the memory of a chat log, and the clarity of a guided HTTP inspector, all inside your terminal.**
 
+[![PyPI](https://img.shields.io/pypi/v/httpchat.svg)](https://pypi.org/project/httpchat/)
 [![CI](https://github.com/DANTELX/httpchat/actions/workflows/ci.yml/badge.svg)](https://github.com/DANTELX/httpchat/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/DANTELX/httpchat/blob/main/LICENSE)
 [![Code style: Ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://docs.astral.sh/ruff/)
 
 [Why httpchat?](#why-httpchat) · [Quickstart](#try-it-in-30-seconds) · [Screenshots](#see-it-in-action) · [Themes](#themes--configuration) · [Reference](#command--shortcut-reference) · [CLI](#cli-automation)
@@ -51,12 +52,28 @@ When debugging HTTP APIs, developers usually get stuck choosing between two frus
 
 ### 1. Install
 ```bash
+# Try instantly without installing (uv)
+uvx httpchat --demo
+
+# Or install globally as a CLI tool (recommended)
+pipx install httpchat
+
+# Or with pip
+pip install httpchat
+```
+
+<details>
+<summary>Install from source</summary>
+
+```bash
 git clone https://github.com/DANTELX/httpchat.git
 cd httpchat
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
 ```
+
+</details>
 
 ### 2. Launch the Built-In Offline Demo
 No external API or internet connection required — `--demo` spins up an embedded local HTTP server with login/cookies, protected routes, large JSON payloads, and binary PDF downloads:
@@ -83,25 +100,25 @@ httpchat https://httpbin.org --session debug-session
 
 ### Interactive Walkthrough (`httpchat --demo`)
 Watch a complete session from start to finish: staging `POST /login`, pinning the returned cookie & Bearer token with `p`, toggling the live `curl` draft (`Ctrl+P`), sending an authenticated `GET /profile`, and live-previewing colorschemes.
-![httpchat interactive demo](docs/assets/demo.gif)
+![httpchat interactive demo](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/assets/demo.gif)
 
 ### Conversational Viewport, Binary Actions & Live Draft Strip
 Requests on the right, status-coded responses on the left, inline binary download cards (`s save  d discard`), and a live HTTP/1.1 draft strip right above the `>` prompt.
-![Conversational HTTP Chat Viewport](docs/screenshots/chat_main.svg)
+![Conversational HTTP Chat Viewport](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/screenshots/chat_main.svg)
 
 ### Welcome Screen with Ping
-![Welcome Screen](docs/screenshots/welcome.svg)
+![Welcome Screen](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/screenshots/welcome.svg)
 
 ### Fuzzy Prompt Autocomplete & Live `curl` Draft (`Ctrl+P`)
 Toggle the draft strip between Raw HTTP/1.1 and `curl`, with column-aligned fuzzy completions for commands, 48+ IANA headers, values, URLs, and file paths.
-![Live curl Draft and Autocomplete](docs/screenshots/raw_preview.svg)
+![Live curl Draft and Autocomplete](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/screenshots/raw_preview.svg)
 
 ### Minimalist Session State & Cookie Manager (`Ctrl+S`)
 Edit cookies, persistent headers, `{{variables}}`, and named `0600` snapshots without leaving your keyboard.
-![Session State and Cookie Drawer](docs/screenshots/state_drawer.svg)
+![Session State and Cookie Drawer](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/screenshots/state_drawer.svg)
 
 ### Interactive Reference & Shortcuts (`help`, `keys`)
-![Help and Shortcuts Reference](docs/screenshots/help_modal.svg)
+![Help and Shortcuts Reference](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/screenshots/help_modal.svg)
 
 ---
 
@@ -147,7 +164,7 @@ autosave = true
 ```
 
 ### Interactive Theme Picker (`theme`)
-![Interactive Theme Picker](docs/screenshots/theme_picker.svg)
+![Interactive Theme Picker](https://raw.githubusercontent.com/DANTELX/httpchat/main/docs/screenshots/theme_picker.svg)
 
 ---
 
@@ -307,6 +324,6 @@ python scripts/generate_social_preview.py
 
 ## Contributing & License
 
-Contributions, bug reports, and ideas are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, conventions, and PR checks.
+Contributions, bug reports, and ideas are welcome — see [CONTRIBUTING.md](https://github.com/DANTELX/httpchat/blob/main/CONTRIBUTING.md) for setup, conventions, and PR checks.
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](https://github.com/DANTELX/httpchat/blob/main/LICENSE).

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "httpchat"
 version = "0.1.0"
 description = "Conversational CLI HTTP client — construct, validate, and inspect raw HTTP requests as chat bubbles."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "DANTELX" }]
 keywords = ["http", "cli", "tui", "textual", "curl", "api-client", "debugging"]
@@ -15,7 +16,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -28,6 +28,12 @@ dependencies = [
     "httpx>=0.27.0",
     "pydantic>=2.7.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/DANTELX/httpchat"
+Repository = "https://github.com/DANTELX/httpchat"
+Issues = "https://github.com/DANTELX/httpchat/issues"
+Changelog = "https://github.com/DANTELX/httpchat/releases"
 
 [project.optional-dependencies]
 dev = [
