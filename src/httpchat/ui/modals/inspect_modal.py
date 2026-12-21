@@ -71,6 +71,8 @@ class InspectModal(ModalScreen[None]):
         Binding("tab", "toggle_view", "Raw/curl", priority=True),
         Binding("m", "toggle_mask", "Mask secrets", show=False),
         Binding("y", "copy_active", "Copy", show=False),
+        Binding("j", "scroll_down", "Scroll Down", show=False),
+        Binding("k", "scroll_up", "Scroll Up", show=False),
     ]
 
     def __init__(
@@ -144,6 +146,12 @@ class InspectModal(ModalScreen[None]):
         self.app.copy_to_clipboard(self._current_text())
         self.app.notify(f"Copied {self._view} output to clipboard", title="Copied")
 
+    def action_scroll_down(self) -> None:
+        self.query_one(VerticalScroll).scroll_down(animate=False)
+
+    def action_scroll_up(self) -> None:
+        self.query_one(VerticalScroll).scroll_up(animate=False)
+
     def action_close(self) -> None:
         self.dismiss(None)
 
@@ -157,6 +165,8 @@ class DiffModal(ModalScreen[None]):
         Binding("right_square_bracket", "next_target", "Next", show=False),
         Binding("n", "next_target", "Next", show=False),
         Binding("p", "prev_target", "Prev", show=False),
+        Binding("j", "scroll_down", "Scroll Down", show=False),
+        Binding("k", "scroll_up", "Scroll Up", show=False),
     ]
 
     def __init__(
@@ -232,6 +242,12 @@ class DiffModal(ModalScreen[None]):
         if self._candidates:
             self._idx = (self._idx - 1) % len(self._candidates)
             self._render_diff()
+
+    def action_scroll_down(self) -> None:
+        self.query_one(VerticalScroll).scroll_down(animate=False)
+
+    def action_scroll_up(self) -> None:
+        self.query_one(VerticalScroll).scroll_up(animate=False)
 
     def action_close(self) -> None:
         self.dismiss(None)

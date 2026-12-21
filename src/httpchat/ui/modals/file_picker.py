@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from textual import on
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -18,6 +18,7 @@ class FilePickerModal(ModalScreen[Path | None]):
 
     BINDINGS = [
         Binding("escape", "cancel", "Cancel", priority=True),
+        Binding("ctrl+up", "parent_dir", "Parent Dir", priority=True),
     ]
 
     def __init__(
@@ -29,6 +30,7 @@ class FilePickerModal(ModalScreen[Path | None]):
         super().__init__()
         self._mode = mode
         self._start_dir = (start_dir or Path.cwd()).resolve()
+        self._current_dir = self._start_dir
         self._default_filename = default_filename
 
     def compose(self) -> ComposeResult:
@@ -51,8 +53,8 @@ class FilePickerModal(ModalScreen[Path | None]):
                 )
             yield Static("", id="file-picker-error", classes="modal-status val-err", markup=False)
             yield Static(
-                "[bold #e6edf3]enter[/] confirm   [bold #e6edf3]tab[/] switch tree/path   "
-                "[bold #e6edf3]esc[/] cancel",
+                "[bold #e6edf3]Enter[/] select/confirm   [bold #e6edf3]Tab[/] tree/path   "
+                "[bold #e6edf3]Backspace/Ctrl+Up[/] parent dir   [bold #e6edf3]Esc[/] cancel",
                 classes="modal-footer",
             )
 
@@ -62,10 +64,36 @@ class FilePickerModal(ModalScreen[Path | None]):
     def action_cancel(self) -> None:
         self.dismiss(None)
 
+    def action_parent_dir(self) -> None:
+        """Navigate DirectoryTree up to the parent directory."""
+        parent = self._current_dir.parent
+        if parent == self._current_dir:
+            return
+        self._current_dir = parent
+        self.query_one("#file-tree", DirectoryTree).path = self._current_dir
+        inp = self.query_one("#file-path-input", Input)
+        if self._mode == "save":
+            fname = Path(inp.value).name if inp.value.strip() else self._default_filename
+            fname = fname or "download.bin"
+            inp.value = str(self._current_dir / fname)
+        else:
+            inp.value = str(self._current_dir)
+        inp.cursor_position = len(inp.value)
+        self.query_one("#file-picker-error", Static).update("")
+
+    def on_key(self, event: events.Key) -> None:
+        if event.key == "backspace" and isinstance(self.focused, DirectoryTree):
+            self.action_parent_dir()
+            event.stop()
+            event.prevent_default()
+
     @on(DirectoryTree.FileSelected)
     def _on_file_selected(self, event: DirectoryTree.FileSelected) -> None:
-        self.query_one("#file-path-input", Input).value = str(event.path)
+        inp = self.query_one("#file-path-input", Input)
+        inp.value = str(event.path)
+        inp.cursor_position = len(inp.value)
         self.query_one("#file-picker-error", Static).update("")
+        inp.focus()
 
     @on(DirectoryTree.DirectorySelected)
     def _on_dir_selected(self, event: DirectoryTree.DirectorySelected) -> None:

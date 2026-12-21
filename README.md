@@ -135,6 +135,9 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `Ctrl+E` | Anywhere | Export (Markdown / `.http` / JSONL) or Replay session |
 | `Ctrl+O` | Anywhere | Open built-in File Picker to attach a file |
 | `Tab` / `Up` / `Down` | Command Prompt | Navigate and accept command, header, value, URL, or file path autocomplete |
+| `PageUp` / `PageDown` | Command Prompt | Scroll chat history while staying in the prompt |
+| `Ctrl+Up` / `Ctrl+Down` | Anywhere | Jump to bubbles and step up/down (returns to prompt after last bubble) |
+| `j` / `k` or `[` / `]` | Focused Bubble | Focus next / previous chat bubble |
 | `h` / `b` | Focused Bubble | Expand or collapse truncated headers (`h`) or body (`b`) independently |
 | `f` | Focused Bubble | Toggle pretty (formatted + syntax-highlighted) vs. raw body output |
 | `Space` / `Enter` | Focused Bubble | Expand or collapse both truncated headers and body |
@@ -144,6 +147,9 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `v` | Focused Bubble | Unified diff against another bubble |
 | `p` | Response Bubble | Pin detected `Set-Cookie` / Bearer token to session state |
 | `s` / `d` | Binary File Card | Save payload to disk or discard buffer |
+| `Esc` | Focused Bubble | Return focus directly to the command prompt |
+| `Ctrl+S` / `Ctrl+T` | Body Editor / Export | Apply Body Editor (`Ctrl+S` or `Ctrl+Enter`), cycle mode or toggle secret mask (`Ctrl+T`) |
+| `Backspace` / `Ctrl+Up` | File Picker Tree | Navigate up to the parent directory |
 | `Ctrl+Q` | Anywhere | Quit `httpchat` |
 
 ---

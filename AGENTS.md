@@ -72,7 +72,8 @@ docs/screenshots/            # welcome.svg, chat_main.svg, raw_preview.svg, stat
   - Outgoing `RequestBubble`: right-aligned in the viewport, text right-aligned (`text-align: right`) flush against its right cyan accent bar (`#58d1eb`).
   - Incoming `ResponseBubble`: left-aligned, status-color-coded left bar (`#4ade80` `2xx`, `#58d1eb` `3xx`, `#fbbf24` `4xx`, `#f87171` `5xx`/error), auto-collapsed at `>15` lines or `>2 KB`.
 - **Contrast-audited dark palette:** Stick to legible dark-terminal colors from [app.tcss](src/httpchat/ui/app.tcss): `#e6edf3` (primary), `#f8fafc` (highlight), `#9ca3af` (muted), `#58d1eb` (cyan), `#4ade80` (green), `#fbbf24` (amber), `#f87171` (red). Avoid harsh ANSI defaults (`green`, `red`, `cyan`) or double-dimmed text.
-- **Quiet bottom bar & reference modal:** Keep `KeyBar` minimal (`^⏎ send · help commands · keys shortcuts · ^q quit`) and surface complete command/keybinding documentation in `HelpModal`.
+- **Quiet context-aware bottom bar & reference modal:** Keep `KeyBar` minimal and context-aware (showing prompt hints, bubble shortcuts, or viewport scroll hints based on focus) and surface complete command/keybinding documentation in `HelpModal`.
+- **Keyboard-only parity:** Avoid terminal-ambiguous bindings like `Ctrl+M` (collides with `Enter`) and always provide terminal-safe alternatives alongside `Ctrl+Enter` (e.g., `Ctrl+S` in `BodyEditorModal`, `Ctrl+T` for mode/mask toggles).
 - **Transparent auto-save:** Top `StatusBar` shows `auto-save` / `auto-save paused` (enabled by default), controlled via `autosave [pause|resume]`.
 
 ---

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
-from textual import on, work
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.screen import ModalScreen
@@ -63,6 +63,13 @@ class HttpChatApp(App[None]):
         Binding("ctrl+f", "open_search", "Search", priority=True),
         Binding("ctrl+e", "open_export", "Export", priority=True),
         Binding("ctrl+o", "pick_file", "File", priority=True),
+        Binding("ctrl+up", "focus_prev_bubble", "Prev Bubble", priority=True),
+        Binding("ctrl+down", "focus_next_bubble", "Next Bubble", priority=True),
+        Binding("escape", "focus_prompt", "Focus Prompt", show=False),
+        Binding("j", "step_next_bubble", "Next Bubble", show=False),
+        Binding("k", "step_prev_bubble", "Prev Bubble", show=False),
+        Binding("left_square_bracket", "step_prev_bubble", "Prev Bubble", show=False),
+        Binding("right_square_bracket", "step_next_bubble", "Next Bubble", show=False),
         Binding("i", "inspect_bubble", "Inspect", show=False),
         Binding("c", "copy_bubble_curl", "Copy curl", show=False),
         Binding("r", "duplicate_bubble", "Duplicate", show=False),
@@ -308,6 +315,66 @@ class HttpChatApp(App[None]):
             ExportModal(self.session_id, self.base_url, initial_mode=initial_mode),
             callback=_handle_action,
         )
+
+    def on_descendant_focus(self, event: events.DescendantFocus) -> None:
+        """Keep the quiet KeyBar aligned with the focused region."""
+        if isinstance(self.screen, ModalScreen):
+            return
+        key_bar = self.query_one(KeyBar)
+        if isinstance(event.widget, MessageBubble):
+            key_bar.set_mode("bubble")
+        elif isinstance(event.widget, ChatViewport):
+            key_bar.set_mode("viewport")
+        else:
+            key_bar.set_mode("prompt")
+
+    def action_focus_prompt(self) -> None:
+        """Return focus straight to the command prompt."""
+        self.query_one("#prompt-input", Input).focus()
+
+    def action_focus_prev_bubble(self) -> None:
+        """Jump from prompt to the latest bubble or step to the previous bubble."""
+        viewport = self.query_one(ChatViewport)
+        cur = self.focused if isinstance(self.focused, MessageBubble) else None
+        viewport.focus_adjacent_bubble(cur, -1)
+
+    def action_focus_next_bubble(self) -> None:
+        """Step to the next bubble or return to the prompt after the last bubble."""
+        viewport = self.query_one(ChatViewport)
+        if isinstance(self.focused, MessageBubble):
+            outcome = viewport.focus_adjacent_bubble(self.focused, 1)
+            if outcome == "to_prompt":
+                self.action_focus_prompt()
+        elif isinstance(self.focused, ChatViewport):
+            viewport.focus_adjacent_bubble(None, 1)
+
+    def action_step_prev_bubble(self) -> None:
+        """Step to the previous bubble when browsing chat history."""
+        if not isinstance(self.focused, (MessageBubble, ChatViewport)):
+            return
+        cur = self.focused if isinstance(self.focused, MessageBubble) else None
+        self.query_one(ChatViewport).focus_adjacent_bubble(cur, -1)
+
+    def action_step_next_bubble(self) -> None:
+        """Step to the next bubble when browsing chat history (clamps at bottom)."""
+        if not isinstance(self.focused, (MessageBubble, ChatViewport)):
+            return
+        viewport = self.query_one(ChatViewport)
+        items = viewport.bubbles()
+        if not items:
+            return
+        if isinstance(self.focused, ChatViewport):
+            target = items[0]
+            target.scroll_visible(animate=False)
+            target.focus()
+            return
+        try:
+            idx = items.index(self.focused)
+        except ValueError:
+            return
+        target = items[min(len(items) - 1, idx + 1)]
+        target.scroll_visible(animate=False)
+        target.focus()
 
     def _selected_bubble_message(self) -> RequestMessage | ResponseMessage | None:
         focused = self.focused

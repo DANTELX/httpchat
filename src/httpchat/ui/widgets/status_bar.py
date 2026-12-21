@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Literal
 from urllib.parse import urlparse
 
 from rich.markup import escape
@@ -86,14 +87,47 @@ class StatusBar(Static):
         self.update("  ·  ".join(meta) + flight)
 
 
+_KEYBAR_TEXT: dict[Literal["prompt", "bubble", "viewport"], str] = {
+    "prompt": (
+        "[bold #e6edf3]Ctrl+Enter[/] send   "
+        "[bold #e6edf3]Ctrl+Up[/] bubbles   "
+        "[bold #e6edf3]help[/] commands   "
+        "[bold #e6edf3]keys[/] shortcuts   "
+        "[bold #e6edf3]Ctrl+Q[/] quit"
+    ),
+    "bubble": (
+        "[bold #e6edf3]j/k[/] move   "
+        "[bold #e6edf3]h/b[/] expand   "
+        "[bold #e6edf3]f[/] pretty/raw   "
+        "[bold #e6edf3]i[/] inspect   "
+        "[bold #e6edf3]c[/] curl   "
+        "[bold #e6edf3]r[/] reuse   "
+        "[bold #e6edf3]v[/] diff   "
+        "[bold #e6edf3]Esc[/] prompt"
+    ),
+    "viewport": (
+        "[bold #e6edf3]Up/Down[/] scroll   "
+        "[bold #e6edf3]j/k[/] bubbles   "
+        "[bold #e6edf3]Esc[/] prompt   "
+        "[bold #e6edf3]Ctrl+Q[/] quit"
+    ),
+}
+
+
 class KeyBar(Static):
-    """Quiet 1-line terminal keybinding bar docked at the bottom."""
+    """Quiet context-aware 1-line terminal keybinding bar docked at the bottom."""
 
     def __init__(self) -> None:
-        super().__init__(
-            "[bold #e6edf3]^⏎[/] send   "
-            "[bold #e6edf3]help[/] commands   "
-            "[bold #e6edf3]keys[/] shortcuts   "
-            "[bold #e6edf3]^q[/] quit",
-            id="key-bar",
-        )
+        self._mode: Literal["prompt", "bubble", "viewport"] = "prompt"
+        super().__init__(_KEYBAR_TEXT["prompt"], id="key-bar")
+
+    @property
+    def mode(self) -> Literal["prompt", "bubble", "viewport"]:
+        return self._mode
+
+    def set_mode(self, mode: Literal["prompt", "bubble", "viewport"]) -> None:
+        """Update footer hints to match the currently focused region."""
+        if mode == self._mode:
+            return
+        self._mode = mode
+        self.update(_KEYBAR_TEXT[mode])

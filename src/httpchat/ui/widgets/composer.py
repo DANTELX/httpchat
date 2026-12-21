@@ -334,6 +334,17 @@ class Composer(Vertical):
                 event.prevent_default()
             return
 
+        if event.key == "pageup":
+            self.app.query_one("#chat-viewport").scroll_page_up(animate=False)
+            event.stop()
+            event.prevent_default()
+            return
+        if event.key == "pagedown":
+            self.app.query_one("#chat-viewport").scroll_page_down(animate=False)
+            event.stop()
+            event.prevent_default()
+            return
+
         if event.key == "up" and self._history:
             self._history_idx = (
                 len(self._history) - 1

@@ -51,8 +51,8 @@ class SearchModal(ModalScreen[SearchHit | None]):
                 )
             yield OptionList(id="search-results")
             yield Static(
-                "[bold #e6edf3]enter[/] jump   [bold #e6edf3]↑/↓[/] select   "
-                "[bold #e6edf3]tab[/] scope   [bold #e6edf3]esc[/] close",
+                "[bold #e6edf3]Enter[/] jump   [bold #e6edf3]Up/Down[/] select   "
+                "[bold #e6edf3]Tab[/] scope   [bold #e6edf3]Esc[/] close",
                 classes="modal-footer",
             )
 
@@ -105,6 +105,14 @@ class SearchModal(ModalScreen[SearchHit | None]):
                 event.prevent_default()
             elif event.key == "up":
                 opt_list.action_cursor_up()
+                event.stop()
+                event.prevent_default()
+            elif event.key == "pagedown":
+                opt_list.action_page_down()
+                event.stop()
+                event.prevent_default()
+            elif event.key == "pageup":
+                opt_list.action_page_up()
                 event.stop()
                 event.prevent_default()
 
