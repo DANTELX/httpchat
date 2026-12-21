@@ -17,6 +17,7 @@ class ChatViewport(VerticalScroll):
     def __init__(self) -> None:
         super().__init__(id="chat-viewport")
         self._empty_banner: Static | None = None
+        self._default_pretty_output: bool = True
 
     def compose(self) -> ComposeResult:
         banner = Static(
@@ -38,15 +39,28 @@ class ChatViewport(VerticalScroll):
             self._empty_banner.display = False
 
         if isinstance(message, RequestMessage):
-            bubble: MessageBubble = RequestBubble(message)
+            bubble: MessageBubble = RequestBubble(
+                message,
+                pretty_output=self._default_pretty_output,
+            )
             row = Horizontal(bubble, classes="bubble-row bubble-row-request")
         else:
-            bubble = ResponseBubble(message, carryover=carryover)
+            bubble = ResponseBubble(
+                message,
+                carryover=carryover,
+                pretty_output=self._default_pretty_output,
+            )
             row = Horizontal(bubble, classes="bubble-row bubble-row-response")
 
         self.mount(row)
         self.call_after_refresh(self.scroll_end, animate=False)
         return bubble
+
+    def set_all_pretty_output(self, pretty: bool) -> None:
+        """Set default output format for future bubbles and update all existing ones."""
+        self._default_pretty_output = pretty
+        for bubble in self.query(MessageBubble):
+            bubble.set_pretty_output(pretty)
 
     def focus_message(self, message_id: str) -> bool:
         """Scroll to and focus a bubble by its message ID."""

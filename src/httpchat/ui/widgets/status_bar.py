@@ -16,6 +16,7 @@ class StatusBar(Static):
         session_id: str,
         base_url: str = "",
         autosave: bool = True,
+        pretty_output: bool = True,
         cookie_count: int = 0,
         header_count: int = 0,
         var_count: int = 0,
@@ -24,6 +25,7 @@ class StatusBar(Static):
         self._session_id = session_id
         self._base_url = base_url
         self._autosave = autosave
+        self._pretty_output = pretty_output
         self._cookie_count = cookie_count
         self._header_count = header_count
         self._var_count = var_count
@@ -38,6 +40,7 @@ class StatusBar(Static):
         session_id: str | None = None,
         base_url: str | None = None,
         autosave: bool | None = None,
+        pretty_output: bool | None = None,
         cookie_count: int | None = None,
         header_count: int | None = None,
         var_count: int | None = None,
@@ -50,6 +53,8 @@ class StatusBar(Static):
             self._base_url = base_url
         if autosave is not None:
             self._autosave = autosave
+        if pretty_output is not None:
+            self._pretty_output = pretty_output
         if cookie_count is not None:
             self._cookie_count = cookie_count
         if header_count is not None:
@@ -64,6 +69,7 @@ class StatusBar(Static):
         target = self._base_url or "any url"
         scheme = urlparse(self._base_url).scheme.lower() if self._base_url else ""
         tls_tag = "tls" if scheme == "https" else ("http" if scheme else "")
+        fmt_badge = "[#9ca3af]pretty[/]" if self._pretty_output else "[#fbbf24]raw[/]"
         save_badge = "[#4ade80]auto-save[/]" if self._autosave else "[#fbbf24]auto-save paused[/]"
         flight = "   [bold #58d1eb]sending…[/]" if self._in_flight else ""
 
@@ -74,6 +80,7 @@ class StatusBar(Static):
                 f"[#9ca3af]cookies:{self._cookie_count}  "
                 f"hdrs:{self._header_count}  vars:{self._var_count}[/]"
             ),
+            fmt_badge,
             save_badge,
         ]
         self.update("  ·  ".join(meta) + flight)

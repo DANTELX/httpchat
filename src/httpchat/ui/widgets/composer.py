@@ -274,6 +274,7 @@ class Composer(Vertical):
             "open_search",
             "open_export",
             "open_help",
+            "toggle_output_format",
             "toggle_autosave",
         }:
             self._set_prompt_feedback("")

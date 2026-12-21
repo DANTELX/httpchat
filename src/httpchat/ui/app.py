@@ -85,6 +85,7 @@ class HttpChatApp(App[None]):
         self.storage = storage or self._create_default_storage()
         self.http_client = HttpClient(transport=transport)
         self.autosave: bool = True
+        self.pretty_output: bool = True
         self.messages: list[RequestMessage | ResponseMessage] = []
         self.pending_downloads: dict[str, bytes] = {}
         self._msg_seq = 0
@@ -106,6 +107,7 @@ class HttpChatApp(App[None]):
             session_id=self.session_id,
             base_url=self.base_url,
             autosave=self.autosave,
+            pretty_output=self.pretty_output,
             cookie_count=len(self.state.cookies),
             header_count=len(self.state.persistent_headers),
             var_count=len(self.state.variables),
@@ -163,6 +165,7 @@ class HttpChatApp(App[None]):
             session_id=self.session_id,
             base_url=self.base_url,
             autosave=self.autosave,
+            pretty_output=self.pretty_output,
             cookie_count=len([c for c in self.state.cookies if c.enabled]),
             header_count=len([h for h in self.state.persistent_headers.values() if h.enabled]),
             var_count=len(self.state.variables),
@@ -197,6 +200,24 @@ class HttpChatApp(App[None]):
         self.notify(
             "Session auto-save enabled" if self.autosave else "Session auto-save paused",
             title="Auto-Save",
+        )
+
+    def action_set_output_format(
+        self,
+        mode: Literal["toggle", "pretty", "raw"] = "toggle",
+    ) -> None:
+        """Toggle or set pretty (formatted + highlighted) vs. raw bubble output."""
+        if mode == "pretty":
+            self.pretty_output = True
+        elif mode == "raw":
+            self.pretty_output = False
+        else:
+            self.pretty_output = not self.pretty_output
+        self.query_one(ChatViewport).set_all_pretty_output(self.pretty_output)
+        self._sync_status_bar()
+        self.notify(
+            "Bubble output: pretty" if self.pretty_output else "Bubble output: raw",
+            title="Output Format",
         )
 
     def action_send_request(self) -> None:
@@ -420,6 +441,13 @@ class HttpChatApp(App[None]):
             self.action_open_export(initial_mode=mode)
         elif res.kind == "open_help":
             self.push_screen(HelpModal(initial_tab=res.help_tab))
+        elif res.kind == "toggle_output_format":
+            fmt_mode: Literal["toggle", "pretty", "raw"] = (
+                "pretty"
+                if res.subtarget == "pretty"
+                else ("raw" if res.subtarget == "raw" else "toggle")
+            )
+            self.action_set_output_format(fmt_mode)
         elif res.kind == "toggle_autosave":
             mode_arg: Literal["toggle", "pause", "resume"] = (
                 "pause"

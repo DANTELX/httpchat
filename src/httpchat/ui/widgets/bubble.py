@@ -13,6 +13,12 @@ from textual.widgets import Static
 from httpchat.http_engine.raw_http import format_bytes
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
 from httpchat.session.state import CarryOverSuggestions
+from httpchat.ui.formatting import (
+    detect_body_format,
+    extract_raw_body_from_http,
+    format_pretty_body,
+    highlight_body,
+)
 
 DEFAULT_COLLAPSE_LINES = 15
 DEFAULT_COLLAPSE_BYTES = 2048
@@ -85,13 +91,20 @@ class MessageBubble(Vertical):
         Binding("enter", "toggle_expand", "Expand/Collapse All", show=False),
         Binding("h", "toggle_headers", "Expand/Collapse Headers", show=False),
         Binding("b", "toggle_body", "Expand/Collapse Body", show=False),
+        Binding("f", "toggle_format", "Pretty/Raw Output", show=False),
     ]
 
-    def __init__(self, message: RequestMessage | ResponseMessage) -> None:
+    def __init__(
+        self,
+        message: RequestMessage | ResponseMessage,
+        *,
+        pretty_output: bool = True,
+    ) -> None:
         super().__init__(id=f"bubble-{message.id}")
         self.message = message
         self.headers_expanded = False
         self.body_expanded = False
+        self.pretty_output = pretty_output
         self._headers_collapsible = False
         self._body_collapsible = False
 
@@ -132,6 +145,16 @@ class MessageBubble(Vertical):
         self.body_expanded = not self.body_expanded
         self._sync_content()
 
+    def action_toggle_format(self) -> None:
+        """Toggle pretty (formatted + highlighted) vs. raw body output."""
+        self.pretty_output = not self.pretty_output
+        self._sync_content()
+
+    def set_pretty_output(self, pretty: bool) -> None:
+        """Set whether this bubble displays pretty or raw body output."""
+        self.pretty_output = pretty
+        self._sync_content()
+
     def on_click(self, event: events.Click) -> None:
         self.focus()
         if event.widget is None:
@@ -169,10 +192,17 @@ class MessageBubble(Vertical):
         raw_body: str,
         body_widget: Static,
         body_tog_widget: Static,
+        *,
+        fmt: str = "text",
+        allow_format: bool = True,
     ) -> None:
-        preview, was_truncated, hidden_lines, hidden_bytes = compute_collapsed_preview(raw_body)
+        use_pretty = allow_format and self.pretty_output
+        display_text = format_pretty_body(raw_body, fmt) if use_pretty else raw_body
+        preview, was_truncated, hidden_lines, hidden_bytes = compute_collapsed_preview(display_text)
         self._body_collapsible = was_truncated
-        body_widget.update(raw_body if self.body_expanded else preview)
+        shown_text = display_text if self.body_expanded else preview
+        rendered = highlight_body(shown_text, fmt) if use_pretty else shown_text
+        body_widget.update(rendered)
         body_widget.display = bool(raw_body)
 
         if was_truncated:
@@ -196,8 +226,8 @@ class MessageBubble(Vertical):
 class RequestBubble(MessageBubble):
     """Right-aligned outgoing HTTP request message."""
 
-    def __init__(self, message: RequestMessage) -> None:
-        super().__init__(message)
+    def __init__(self, message: RequestMessage, *, pretty_output: bool = True) -> None:
+        super().__init__(message, pretty_output=pretty_output)
         self.req = message
 
     def compose(self) -> ComposeResult:
@@ -243,13 +273,33 @@ class RequestBubble(MessageBubble):
         body_tog_widget = self.query_one(f"#body-tog-{self.req.id}", Static)
 
         size_str = format_bytes(self.req.size_bytes) if self.req.size_bytes else "0 B"
+        allow_format = self.req.body.mode in {BodyMode.JSON, BodyMode.FORM, BodyMode.RAW}
+        raw_body = self.req.body.content if allow_format else self._body_text()
+        fmt = (
+            detect_body_format(raw_body, self.req.headers, body_mode=self.req.body.mode)
+            if allow_format
+            else "text"
+        )
+        fmt_badge = ""
+        if allow_format and raw_body:
+            if not self.pretty_output:
+                fmt_badge = "  ·  [#fbbf24]raw[/]"
+            elif fmt != "text":
+                fmt_badge = f"  ·  {escape(fmt)}"
+
         hdr_widget.update(
             f"[bold #58d1eb]{escape(f'{self.req.method} {self.req.url}')}[/]  "
-            f"[#9ca3af]·  {size_str}  ·  {escape(self.req.id)}[/]"
+            f"[#9ca3af]·  {size_str}{fmt_badge}  ·  {escape(self.req.id)}[/]"
         )
 
         self._sync_headers_section(self.req.headers, hdrs_widget, hdr_tog_widget)
-        self._sync_body_section(self._body_text(), body_widget, body_tog_widget)
+        self._sync_body_section(
+            raw_body,
+            body_widget,
+            body_tog_widget,
+            fmt=fmt,
+            allow_format=allow_format,
+        )
 
 
 class ResponseBubble(MessageBubble):
@@ -287,8 +337,10 @@ class ResponseBubble(MessageBubble):
         self,
         message: ResponseMessage,
         carryover: CarryOverSuggestions | None = None,
+        *,
+        pretty_output: bool = True,
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, pretty_output=pretty_output)
         self.resp = message
         self.carryover = carryover
         self._carryover_pinned = False
@@ -396,14 +448,13 @@ class ResponseBubble(MessageBubble):
 
         color = self._status_color(self.resp.status_code)
         size_str = format_bytes(self.resp.size_bytes)
-        hdr_widget.update(
-            f"[bold {color}]{escape(f'{self.resp.status_code} {self.resp.reason}')}[/]  "
-            f"[#9ca3af]·  {self.resp.latency_ms}ms  ·  {size_str}  ·  {escape(self.resp.id)}[/]"
-        )
-
-        self._sync_headers_section(self.resp.headers, hdrs_widget, hdr_tog_widget)
 
         if self.resp.file_info is not None:
+            hdr_widget.update(
+                f"[bold {color}]{escape(f'{self.resp.status_code} {self.resp.reason}')}[/]  "
+                f"[#9ca3af]·  {self.resp.latency_ms}ms  ·  {size_str}  ·  {escape(self.resp.id)}[/]"
+            )
+            self._sync_headers_section(self.resp.headers, hdrs_widget, hdr_tog_widget)
             fi = self.resp.file_info
             status_detail = (
                 f"saved -> {fi.saved_path}" if fi.status == "saved" and fi.saved_path else fi.status
@@ -419,4 +470,27 @@ class ResponseBubble(MessageBubble):
             body_tog_widget.display = False
             return
 
-        self._sync_body_section(self.resp.body, body_widget, body_tog_widget)
+        extracted = extract_raw_body_from_http(self.resp.raw_http)
+        raw_body = extracted if extracted is not None else self.resp.body
+        fmt = detect_body_format(raw_body, self.resp.headers)
+        fmt_badge = ""
+        if raw_body:
+            if not self.pretty_output:
+                fmt_badge = "  ·  [#fbbf24]raw[/]"
+            elif fmt != "text":
+                fmt_badge = f"  ·  {escape(fmt)}"
+
+        hdr_widget.update(
+            f"[bold {color}]{escape(f'{self.resp.status_code} {self.resp.reason}')}[/]  "
+            f"[#9ca3af]·  {self.resp.latency_ms}ms  ·  {size_str}"
+            f"{fmt_badge}  ·  {escape(self.resp.id)}[/]"
+        )
+
+        self._sync_headers_section(self.resp.headers, hdrs_widget, hdr_tog_widget)
+        self._sync_body_section(
+            raw_body,
+            body_widget,
+            body_tog_widget,
+            fmt=fmt,
+            allow_format=True,
+        )
