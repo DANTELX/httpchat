@@ -730,6 +730,7 @@ async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
         content = str(app.screen.query_one("#help-content", Static).render())
         assert "state" in content
         assert "keys" in content
+        assert "quit (exit)" in content
         assert "/state" not in content
 
         await pilot.press("2")
@@ -753,6 +754,18 @@ async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
         assert app.screen.query_one("#help-tab-shortcuts").has_class("active")
         await pilot.press("escape")
         await pilot.pause()
+
+
+async def test_tui_quit_and_exit_commands() -> None:
+    for cmd in ("quit", "exit"):
+        app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+        async with app.run_test() as pilot:
+            prompt = app.query_one("#prompt-input", Input)
+            prompt.value = cmd
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.is_running is False
+            assert app.return_code == 0
 
 
 async def test_tui_file_path_autocomplete_chaining(

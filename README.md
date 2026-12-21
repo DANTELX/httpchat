@@ -167,7 +167,7 @@ autosave = true
 | Open State Drawer / Search / Export | `Ctrl+S` · `Ctrl+F` · `Ctrl+E` |
 
 <details>
-<summary><strong>All Prompt Commands (21)</strong></summary>
+<summary><strong>All Prompt Commands (22)</strong></summary>
 
 | Command / Shorthand | Effect |
 | --- | --- |
@@ -192,6 +192,7 @@ autosave = true
 | `theme` (`colorscheme`) | Open interactive theme picker modal with live preview and color palette sample (or `theme <name>` to switch directly) |
 | `help` (`?`) | Open interactive command reference modal |
 | `keys` (`shortcuts`, `bindings`) | Open keyboard shortcuts reference modal |
+| `quit` (`exit`) | Quit `httpchat` (or `Ctrl+Q`) |
 
 </details>
 

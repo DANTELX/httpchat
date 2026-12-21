@@ -608,6 +608,8 @@ class HttpChatApp(App[None]):
             self.action_set_autosave(mode_arg)
         elif res.kind == "set_theme":
             self.action_set_theme(res.subtarget)
+        elif res.kind == "quit":
+            self.exit()
         elif res.kind == "open_file_picker":
             self.action_pick_file(file_mode=res.file_mode)
         elif res.kind == "open_body_editor":

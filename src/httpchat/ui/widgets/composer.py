@@ -288,6 +288,7 @@ class Composer(Vertical):
             "toggle_output_format",
             "toggle_autosave",
             "set_theme",
+            "quit",
         }:
             self._set_prompt_feedback("")
             self.post_message(self.CommandActionRequested(result))
