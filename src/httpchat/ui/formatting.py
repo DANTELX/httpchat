@@ -15,6 +15,7 @@ from rich.syntax import Syntax
 from rich.text import Text
 
 from httpchat.models import BodyMode
+from httpchat.themes import DEFAULT_SCHEME, ColorScheme
 
 _HTML_VOID_TAGS = frozenset(
     {
@@ -260,7 +261,7 @@ def format_pretty_body(raw_text: str, fmt: str) -> str:
     return raw_text
 
 
-def _highlight_form(text: str) -> Text:
+def _highlight_form(text: str, *, scheme: ColorScheme = DEFAULT_SCHEME) -> Text:
     rich_text = Text()
     lines = text.splitlines()
     for idx, line in enumerate(lines):
@@ -268,24 +269,24 @@ def _highlight_form(text: str) -> Text:
             rich_text.append("\n")
         if " = " in line:
             key, value = line.split(" = ", 1)
-            rich_text.append(key, style="#7ee787")
-            rich_text.append(" = ", style="#9ca3af")
-            rich_text.append(value, style="#a5d6ff")
+            rich_text.append(key, style=scheme.form_key)
+            rich_text.append(" = ", style=scheme.muted)
+            rich_text.append(value, style=scheme.form_value)
         else:
             rich_text.append(line)
     return rich_text
 
 
-def highlight_body(text: str, fmt: str) -> Text | str:
+def highlight_body(text: str, fmt: str, *, scheme: ColorScheme = DEFAULT_SCHEME) -> Text | str:
     """Return a background-free Rich Text with syntax highlighting, or plain text."""
     if not text or fmt == "text" or len(text) > _MAX_HIGHLIGHT_LEN:
         return text
 
     if fmt == "form":
-        return _highlight_form(text)
+        return _highlight_form(text, scheme=scheme)
 
     try:
-        syntax = Syntax(text, fmt, theme="github-dark", background_color="default")
+        syntax = Syntax(text, fmt, theme=scheme.syntax_theme, background_color="default")
         highlighted = syntax.highlight(text)
         highlighted.style = ""
         highlighted.end = ""

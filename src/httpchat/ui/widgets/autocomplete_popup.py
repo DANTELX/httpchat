@@ -11,6 +11,7 @@ from textual.message import Message
 from textual.widgets import Static
 
 from httpchat.commands import PromptSuggestion, RequestDraft, suggest_prompt_completions
+from httpchat.themes import active_scheme
 
 
 class _SuggestionRow(Static):
@@ -63,6 +64,11 @@ class PromptAutocompletePopup(Vertical):
         self._selected_idx = 0
         self._render_rows()
 
+    def refresh_theme(self) -> None:
+        """Re-render visible autocomplete rows with the active colorscheme."""
+        if self.is_open:
+            self._render_rows()
+
     def move_selection(self, delta: int) -> None:
         if not self._suggestions:
             return
@@ -89,6 +95,7 @@ class PromptAutocompletePopup(Vertical):
             self.display = False
             return
 
+        s = active_scheme(self)
         self.display = True
         col_width = max(len(item.display) for item in self._suggestions) + 4
         col_width = max(24, min(col_width, 38))
@@ -96,7 +103,7 @@ class PromptAutocompletePopup(Vertical):
             prefix = "▸ " if idx == self._selected_idx else "  "
             left = f"{prefix}{item.display}"
             padded = f"{left:<{col_width}}"
-            label = f"[bold #e6edf3]{escape(padded)}[/]  [#9ca3af]{escape(item.description)}[/]"
+            label = f"[bold {s.text}]{escape(padded)}[/]  [{s.muted}]{escape(item.description)}[/]"
             row = _SuggestionRow(idx, label)
             if idx == self._selected_idx:
                 row.add_class("ac-selected")

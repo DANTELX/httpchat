@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 from rich.markup import escape
 from textual.widgets import Static
 
+from httpchat.themes import ColorScheme, active_scheme
+
 
 class StatusBar(Static):
     """Minimalist top status bar for httpchat."""
@@ -33,6 +35,10 @@ class StatusBar(Static):
         self._in_flight = False
 
     def on_mount(self) -> None:
+        self._refresh_text()
+
+    def refresh_theme(self) -> None:
+        """Re-render status bar markup using the active colorscheme."""
         self._refresh_text()
 
     def update_status(
@@ -67,18 +73,22 @@ class StatusBar(Static):
         self._refresh_text()
 
     def _refresh_text(self) -> None:
+        s = active_scheme(self)
         target = self._base_url or "any url"
         scheme = urlparse(self._base_url).scheme.lower() if self._base_url else ""
         tls_tag = "tls" if scheme == "https" else ("http" if scheme else "")
-        fmt_badge = "[#9ca3af]pretty[/]" if self._pretty_output else "[#fbbf24]raw[/]"
-        save_badge = "[#4ade80]auto-save[/]" if self._autosave else "[#fbbf24]auto-save paused[/]"
-        flight = "   [bold #58d1eb]sending…[/]" if self._in_flight else ""
+        fmt_badge = f"[{s.muted}]pretty[/]" if self._pretty_output else f"[{s.warning}]raw[/]"
+        save_badge = (
+            f"[{s.success}]auto-save[/]" if self._autosave else f"[{s.warning}]auto-save paused[/]"
+        )
+        flight = f"   [bold {s.accent}]sending…[/]" if self._in_flight else ""
 
         meta = [
-            f"[bold #58d1eb]httpchat[/]  [bold #e6edf3]{escape(self._session_id)}[/]",
-            f"[#7dd3fc]{escape(target)}[/]" + (f" [#9ca3af]({tls_tag})[/]" if tls_tag else ""),
+            f"[bold {s.accent}]httpchat[/]  [bold {s.text}]{escape(self._session_id)}[/]",
+            f"[{s.accent_soft}]{escape(target)}[/]"
+            + (f" [{s.muted}]({tls_tag})[/]" if tls_tag else ""),
             (
-                f"[#9ca3af]cookies:{self._cookie_count}  "
+                f"[{s.muted}]cookies:{self._cookie_count}  "
                 f"hdrs:{self._header_count}  vars:{self._var_count}[/]"
             ),
             fmt_badge,
@@ -87,31 +97,33 @@ class StatusBar(Static):
         self.update("  ·  ".join(meta) + flight)
 
 
-_KEYBAR_TEXT: dict[Literal["prompt", "bubble", "viewport"], str] = {
-    "prompt": (
-        "[bold #e6edf3]Ctrl+Enter[/] send   "
-        "[bold #e6edf3]Ctrl+Up[/] bubbles   "
-        "[bold #e6edf3]help[/] commands   "
-        "[bold #e6edf3]keys[/] shortcuts   "
-        "[bold #e6edf3]Ctrl+Q[/] quit"
-    ),
-    "bubble": (
-        "[bold #e6edf3]j/k[/] move   "
-        "[bold #e6edf3]h/b[/] expand   "
-        "[bold #e6edf3]f[/] pretty/raw   "
-        "[bold #e6edf3]i[/] inspect   "
-        "[bold #e6edf3]c[/] curl   "
-        "[bold #e6edf3]r[/] reuse   "
-        "[bold #e6edf3]v[/] diff   "
-        "[bold #e6edf3]Esc[/] prompt"
-    ),
-    "viewport": (
-        "[bold #e6edf3]Up/Down[/] scroll   "
-        "[bold #e6edf3]j/k[/] bubbles   "
-        "[bold #e6edf3]Esc[/] prompt   "
-        "[bold #e6edf3]Ctrl+Q[/] quit"
-    ),
-}
+def _render_keybar(mode: Literal["prompt", "bubble", "viewport"], scheme: ColorScheme) -> str:
+    key = scheme.text
+    if mode == "bubble":
+        return (
+            f"[bold {key}]j/k[/] move   "
+            f"[bold {key}]h/b[/] expand   "
+            f"[bold {key}]f[/] pretty/raw   "
+            f"[bold {key}]i[/] inspect   "
+            f"[bold {key}]c[/] curl   "
+            f"[bold {key}]r[/] reuse   "
+            f"[bold {key}]v[/] diff   "
+            f"[bold {key}]Esc[/] prompt"
+        )
+    if mode == "viewport":
+        return (
+            f"[bold {key}]Up/Down[/] scroll   "
+            f"[bold {key}]j/k[/] bubbles   "
+            f"[bold {key}]Esc[/] prompt   "
+            f"[bold {key}]Ctrl+Q[/] quit"
+        )
+    return (
+        f"[bold {key}]Ctrl+Enter[/] send   "
+        f"[bold {key}]Ctrl+Up[/] bubbles   "
+        f"[bold {key}]help[/] commands   "
+        f"[bold {key}]keys[/] shortcuts   "
+        f"[bold {key}]Ctrl+Q[/] quit"
+    )
 
 
 class KeyBar(Static):
@@ -119,7 +131,17 @@ class KeyBar(Static):
 
     def __init__(self) -> None:
         self._mode: Literal["prompt", "bubble", "viewport"] = "prompt"
-        super().__init__(_KEYBAR_TEXT["prompt"], id="key-bar")
+        super().__init__(_render_keybar("prompt", active_scheme()), id="key-bar")
+
+    def on_mount(self) -> None:
+        self._refresh_text()
+
+    def refresh_theme(self) -> None:
+        """Re-render keybar hints using the active colorscheme."""
+        self._refresh_text()
+
+    def _refresh_text(self) -> None:
+        self.update(_render_keybar(self._mode, active_scheme(self)))
 
     @property
     def mode(self) -> Literal["prompt", "bubble", "viewport"]:
@@ -130,4 +152,4 @@ class KeyBar(Static):
         if mode == self._mode:
             return
         self._mode = mode
-        self.update(_KEYBAR_TEXT[mode])
+        self._refresh_text()

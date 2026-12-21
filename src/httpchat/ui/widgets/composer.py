@@ -22,6 +22,7 @@ from httpchat.commands import (
 from httpchat.http_engine.curl_export import to_curl
 from httpchat.http_engine.raw_http import serialize_raw_request
 from httpchat.models import BodyMode, MultipartPart, RequestBody, RequestMessage
+from httpchat.themes import active_scheme
 from httpchat.ui.widgets.autocomplete_popup import PromptAutocompletePopup
 from httpchat.validator.engine import ValidationResult, validate_request
 
@@ -203,25 +204,35 @@ class Composer(Vertical):
             variables=self._variables,
         )
 
+        s = active_scheme(self)
         if result.errors:
             first = result.errors[0]
             loc = f" (line {first.line}, col {first.column})" if first.line else ""
-            status_markup = f"[#f87171]✗ {escape(first.message + loc)}[/]"
+            status_markup = f"[{s.error}]✗ {escape(first.message + loc)}[/]"
         elif result.warnings:
             first = result.warnings[0]
             loc = f" (line {first.line}, col {first.column})" if first.line else ""
-            status_markup = f"[#fbbf24]⚠ {escape(first.message + loc)}[/]"
+            status_markup = f"[{s.warning}]⚠ {escape(first.message + loc)}[/]"
         else:
-            status_markup = "[#4ade80]✓ valid[/]"
+            status_markup = f"[{s.success}]✓ valid[/]"
 
         mode_label = "DRAFT · curl" if self._preview_curl_mode else "DRAFT · HTTP/1.1"
         self.query_one("#draft-header", Static).update(
-            f"[bold #e6edf3]{mode_label}[/]   {status_markup}"
+            f"[bold {s.text}]{mode_label}[/]   {status_markup}"
         )
 
         rendered = self._render_preview_text(method, url, headers_dict, body).rstrip()
         self.query_one("#draft-preview-text", Static).update(rendered)
         return result
+
+    def refresh_theme(self) -> None:
+        """Re-render draft header and open autocomplete popup with the active colorscheme."""
+        self.refresh_state()
+        self.query_one(PromptAutocompletePopup).refresh_theme()
+
+    def show_feedback(self, message: str, *, is_error: bool = False) -> None:
+        """Display a status or error message in the composer feedback line."""
+        self._set_prompt_feedback(message, is_error=is_error)
 
     def trigger_send(self) -> None:
         """Validate and emit SendRequested if no blocking errors exist."""
@@ -276,6 +287,7 @@ class Composer(Vertical):
             "open_help",
             "toggle_output_format",
             "toggle_autosave",
+            "set_theme",
         }:
             self._set_prompt_feedback("")
             self.post_message(self.CommandActionRequested(result))

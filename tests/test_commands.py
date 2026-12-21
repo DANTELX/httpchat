@@ -157,6 +157,26 @@ def test_command_actions_and_errors() -> None:
     assert "help" in err_res.message
     assert "/help" not in err_res.message
 
+    theme_list = execute_prompt_command("theme", draft)
+    assert theme_list.kind == "set_theme"
+    assert theme_list.subtarget == ""
+
+    theme_dracula = execute_prompt_command("theme dracula", draft)
+    assert theme_dracula.kind == "set_theme"
+    assert theme_dracula.subtarget == "dracula"
+
+    theme_alias = execute_prompt_command("theme gruvbox", draft)
+    assert theme_alias.kind == "set_theme"
+    assert theme_alias.subtarget == "gruvbox-dark"
+
+    colorscheme_nord = execute_prompt_command("colorscheme nord", draft)
+    assert colorscheme_nord.kind == "set_theme"
+    assert colorscheme_nord.subtarget == "nord"
+
+    theme_bad = execute_prompt_command("theme nonexistent", draft)
+    assert theme_bad.kind == "error"
+    assert "Available:" in theme_bad.message
+
 
 def test_prompt_autocomplete_suggestions() -> None:
     draft = RequestDraft()
@@ -203,6 +223,11 @@ def test_prompt_autocomplete_suggestions() -> None:
 
     fmt_raw_hits = suggest_prompt_completions("format r", draft)
     assert [s.insert_text for s in fmt_raw_hits] == ["format raw"]
+
+    theme_cmd_hits = suggest_prompt_completions("the", draft)
+    assert theme_cmd_hits and theme_cmd_hits[0].insert_text == "theme"
+
+    assert suggest_prompt_completions("theme ", draft) == []
 
     url_hits = suggest_prompt_completions(
         "url /us",

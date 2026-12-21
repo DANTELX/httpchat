@@ -13,6 +13,7 @@ from textual.widgets import Static
 from httpchat.http_engine.raw_http import format_bytes
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
 from httpchat.session.state import CarryOverSuggestions
+from httpchat.themes import DEFAULT_SCHEME, ColorScheme, active_scheme
 from httpchat.ui.formatting import (
     detect_body_format,
     extract_raw_body_from_http,
@@ -155,6 +156,10 @@ class MessageBubble(Vertical):
         self.pretty_output = pretty
         self._sync_content()
 
+    def refresh_theme(self) -> None:
+        """Re-render bubble markup and syntax highlighting with the active colorscheme."""
+        self._sync_content()
+
     def on_click(self, event: events.Click) -> None:
         self.focus()
         if event.widget is None:
@@ -201,7 +206,11 @@ class MessageBubble(Vertical):
         preview, was_truncated, hidden_lines, hidden_bytes = compute_collapsed_preview(display_text)
         self._body_collapsible = was_truncated
         shown_text = display_text if self.body_expanded else preview
-        rendered = highlight_body(shown_text, fmt) if use_pretty else shown_text
+        rendered = (
+            highlight_body(shown_text, fmt, scheme=active_scheme(self))
+            if use_pretty
+            else shown_text
+        )
         body_widget.update(rendered)
         body_widget.display = bool(raw_body)
 
@@ -280,16 +289,17 @@ class RequestBubble(MessageBubble):
             if allow_format
             else "text"
         )
+        s = active_scheme(self)
         fmt_badge = ""
         if allow_format and raw_body:
             if not self.pretty_output:
-                fmt_badge = "  ·  [#fbbf24]raw[/]"
+                fmt_badge = f"  ·  [{s.warning}]raw[/]"
             elif fmt != "text":
                 fmt_badge = f"  ·  {escape(fmt)}"
 
         hdr_widget.update(
-            f"[bold #58d1eb]{escape(f'{self.req.method} {self.req.url}')}[/]  "
-            f"[#9ca3af]·  {size_str}{fmt_badge}  ·  {escape(self.req.id)}[/]"
+            f"[bold {s.accent}]{escape(f'{self.req.method} {self.req.url}')}[/]  "
+            f"[{s.muted}]·  {size_str}{fmt_badge}  ·  {escape(self.req.id)}[/]"
         )
 
         self._sync_headers_section(self.req.headers, hdrs_widget, hdr_tog_widget)
@@ -359,14 +369,14 @@ class ResponseBubble(MessageBubble):
         return "status-err"
 
     @staticmethod
-    def _status_color(code: int) -> str:
+    def _status_color(code: int, scheme: ColorScheme = DEFAULT_SCHEME) -> str:
         if 200 <= code < 300:
-            return "#4ade80"
+            return scheme.success
         if 300 <= code < 400:
-            return "#58d1eb"
+            return scheme.accent
         if 400 <= code < 500:
-            return "#fbbf24"
-        return "#f87171"
+            return scheme.warning
+        return scheme.error
 
     def compose(self) -> ComposeResult:
         yield Static("", classes="bubble-header", id=f"hdr-{self.resp.id}")
@@ -446,13 +456,15 @@ class ResponseBubble(MessageBubble):
         body_widget = self.query_one(f"#body-{self.resp.id}", Static)
         body_tog_widget = self.query_one(f"#body-tog-{self.resp.id}", Static)
 
-        color = self._status_color(self.resp.status_code)
+        s = active_scheme(self)
+        color = self._status_color(self.resp.status_code, s)
         size_str = format_bytes(self.resp.size_bytes)
 
         if self.resp.file_info is not None:
             hdr_widget.update(
                 f"[bold {color}]{escape(f'{self.resp.status_code} {self.resp.reason}')}[/]  "
-                f"[#9ca3af]·  {self.resp.latency_ms}ms  ·  {size_str}  ·  {escape(self.resp.id)}[/]"
+                f"[{s.muted}]·  {self.resp.latency_ms}ms  ·  {size_str}"
+                f"  ·  {escape(self.resp.id)}[/]"
             )
             self._sync_headers_section(self.resp.headers, hdrs_widget, hdr_tog_widget)
             fi = self.resp.file_info
@@ -476,13 +488,13 @@ class ResponseBubble(MessageBubble):
         fmt_badge = ""
         if raw_body:
             if not self.pretty_output:
-                fmt_badge = "  ·  [#fbbf24]raw[/]"
+                fmt_badge = f"  ·  [{s.warning}]raw[/]"
             elif fmt != "text":
                 fmt_badge = f"  ·  {escape(fmt)}"
 
         hdr_widget.update(
             f"[bold {color}]{escape(f'{self.resp.status_code} {self.resp.reason}')}[/]  "
-            f"[#9ca3af]·  {self.resp.latency_ms}ms  ·  {size_str}"
+            f"[{s.muted}]·  {self.resp.latency_ms}ms  ·  {size_str}"
             f"{fmt_badge}  ·  {escape(self.resp.id)}[/]"
         )
 

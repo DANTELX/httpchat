@@ -10,6 +10,8 @@ from rich.text import Text
 from textual.timer import Timer
 from textual.widgets import Static
 
+from httpchat.themes import DEFAULT_SCHEME, ColorScheme, active_scheme
+
 MascotExpression = Literal["idle", "blink", "sending", "error"]
 _AnimatedExpression = Literal["blink", "sending", "error"]
 
@@ -34,20 +36,27 @@ class _SpriteFrame:
     duration: float
 
 
+def _resolve_style(token: str, scheme: ColorScheme) -> str:
+    """Resolve a semantic style token like 'bold highlight' against a ColorScheme."""
+    if token.startswith("bold "):
+        return f"bold {getattr(scheme, token[5:])}"
+    return str(getattr(scheme, token))
+
+
 _SENDING_WAVE: tuple[_SpriteFrame, ...] = (
     _SpriteFrame(
-        body_style="#58d1eb",
-        eye_segments=((" ", "#58d1eb"), ("▀", "bold #f8fafc"), ("▄▄ ", "#7dd3fc")),
+        body_style="accent",
+        eye_segments=((" ", "accent"), ("▀", "bold highlight"), ("▄▄ ", "accent_soft")),
         duration=0.16,
     ),
     _SpriteFrame(
-        body_style="#58d1eb",
-        eye_segments=((" ▄", "#7dd3fc"), ("▀", "bold #f8fafc"), ("▄ ", "#7dd3fc")),
+        body_style="accent",
+        eye_segments=((" ▄", "accent_soft"), ("▀", "bold highlight"), ("▄ ", "accent_soft")),
         duration=0.16,
     ),
     _SpriteFrame(
-        body_style="#58d1eb",
-        eye_segments=((" ▄▄", "#7dd3fc"), ("▀", "bold #f8fafc"), (" ", "#58d1eb")),
+        body_style="accent",
+        eye_segments=((" ▄▄", "accent_soft"), ("▀", "bold highlight"), (" ", "accent")),
         duration=0.16,
     ),
 )
@@ -55,86 +64,99 @@ _SENDING_WAVE: tuple[_SpriteFrame, ...] = (
 _EXPRESSION_FRAMES: dict[MascotExpression, tuple[_SpriteFrame, ...]] = {
     "idle": (
         _SpriteFrame(
-            body_style="#58d1eb",
-            eye_segments=((" ▄ ▄ ", "bold #f8fafc"),),
+            body_style="accent",
+            eye_segments=((" ▄ ▄ ", "bold highlight"),),
             duration=0.0,
         ),
     ),
     "blink": (
         _SpriteFrame(
-            body_style="#58d1eb",
-            eye_segments=((" ▁ ▁ ", "#58d1eb"),),
+            body_style="accent",
+            eye_segments=((" ▁ ▁ ", "accent"),),
             duration=0.16,
         ),
     ),
     "sending": _SENDING_WAVE * 2,
     "error": (
         _SpriteFrame(
-            body_style="#f87171",
-            eye_segments=((" × × ", "bold #f8fafc"),),
+            body_style="error",
+            eye_segments=((" × × ", "bold highlight"),),
             duration=0.22,
         ),
         _SpriteFrame(
-            body_style="#fbbf24",
-            eye_segments=((" ▁ ▁ ", "bold #f8fafc"),),
+            body_style="warning",
+            eye_segments=((" ▁ ▁ ", "bold highlight"),),
             duration=0.12,
         ),
         _SpriteFrame(
-            body_style="#f87171",
-            eye_segments=((" × × ", "bold #f8fafc"),),
+            body_style="error",
+            eye_segments=((" × × ", "bold highlight"),),
             duration=0.42,
         ),
         _SpriteFrame(
-            body_style="#f87171",
-            eye_segments=((" ▁ ▁ ", "#f87171"),),
+            body_style="error",
+            eye_segments=((" ▁ ▁ ", "error"),),
             duration=0.14,
         ),
     ),
 }
 
 
-def build_ping_text(expression: MascotExpression = "idle", *, frame: int = 0) -> Text:
+def build_ping_text(
+    expression: MascotExpression = "idle",
+    *,
+    frame: int = 0,
+    scheme: ColorScheme = DEFAULT_SCHEME,
+) -> Text:
     """Build a Ping chat-bubble mascot frame as a styled Rich Text renderable."""
     frames = _EXPRESSION_FRAMES[expression]
     sprite = frames[frame % len(frames)]
+    body_style = _resolve_style(sprite.body_style, scheme)
 
     mascot = Text()
-    mascot.append(f"{_PING_TOP}\n", style=sprite.body_style)
-    mascot.append(_PING_LEFT, style=sprite.body_style)
+    mascot.append(f"{_PING_TOP}\n", style=body_style)
+    mascot.append(_PING_LEFT, style=body_style)
     for segment, style in sprite.eye_segments:
-        mascot.append(segment, style=style)
-    mascot.append(f"{_PING_RIGHT}\n", style=sprite.body_style)
-    mascot.append(f"{_PING_BOTTOM}\n", style=sprite.body_style)
-    mascot.append(_PING_TAIL, style=sprite.body_style)
+        mascot.append(segment, style=_resolve_style(style, scheme))
+    mascot.append(f"{_PING_RIGHT}\n", style=body_style)
+    mascot.append(f"{_PING_BOTTOM}\n", style=body_style)
+    mascot.append(_PING_TAIL, style=body_style)
     return mascot
 
 
-def build_welcome_text(expression: MascotExpression = "idle", *, frame: int = 0) -> Text:
+def build_welcome_text(
+    expression: MascotExpression = "idle",
+    *,
+    frame: int = 0,
+    scheme: ColorScheme = DEFAULT_SCHEME,
+) -> Text:
     """Build the full empty-state welcome banner with the Ping mascot."""
-    text = build_ping_text(expression, frame=frame)
+    text = build_ping_text(expression, frame=frame, scheme=scheme)
+    muted = scheme.muted
+    key = f"bold {scheme.text}"
     text.append("\n\n")
-    text.append("httpchat", style="bold #58d1eb")
+    text.append("httpchat", style=f"bold {scheme.accent}")
     text.append("\n")
-    text.append("Conversational CLI HTTP Client", style="#9ca3af")
+    text.append("Conversational CLI HTTP Client", style=muted)
     text.append("\n\n")
 
-    text.append("Try ", style="#9ca3af")
-    text.append("GET /users", style="bold #e6edf3")
-    text.append(" or ", style="#9ca3af")
-    text.append('POST /login {"user":"alice"}', style="bold #e6edf3")
-    text.append(", then ", style="#9ca3af")
-    text.append("send", style="bold #e6edf3")
-    text.append(" (", style="#9ca3af")
-    text.append("Ctrl+Enter", style="bold #e6edf3")
-    text.append(").\n", style="#9ca3af")
+    text.append("Try ", style=muted)
+    text.append("GET /users", style=key)
+    text.append(" or ", style=muted)
+    text.append('POST /login {"user":"alice"}', style=key)
+    text.append(", then ", style=muted)
+    text.append("send", style=key)
+    text.append(" (", style=muted)
+    text.append("Ctrl+Enter", style=key)
+    text.append(").\n", style=muted)
 
-    text.append("Type ", style="#9ca3af")
-    text.append("help", style="bold #e6edf3")
-    text.append(" for commands · ", style="#9ca3af")
-    text.append("keys", style="bold #e6edf3")
-    text.append(" for shortcuts · ", style="#9ca3af")
-    text.append("Ctrl+Up", style="bold #e6edf3")
-    text.append(" to browse responses.", style="#9ca3af")
+    text.append("Type ", style=muted)
+    text.append("help", style=key)
+    text.append(" for commands · ", style=muted)
+    text.append("keys", style=key)
+    text.append(" for shortcuts · ", style=muted)
+    text.append("Ctrl+Up", style=key)
+    text.append(" to browse responses.", style=muted)
     return text
 
 
@@ -147,11 +169,22 @@ class WelcomeBanner(Static):
         self._frame_index = 0
         self._mounted = False
         self._anim_timer: Timer | None = None
-        super().__init__(build_welcome_text("idle"), id=id)
+        super().__init__(build_welcome_text("idle", scheme=active_scheme()), id=id)
 
     def on_mount(self) -> None:
         self._mounted = True
+        self.refresh_theme()
         self._schedule_idle()
+
+    def refresh_theme(self) -> None:
+        """Re-render the current mascot frame with the active colorscheme."""
+        self.update(
+            build_welcome_text(
+                self._expression,
+                frame=self._frame_index,
+                scheme=active_scheme(self),
+            )
+        )
 
     def on_unmount(self) -> None:
         self._mounted = False
@@ -173,7 +206,7 @@ class WelcomeBanner(Static):
         if self._expression != "idle" or self._frame_index != 0:
             self._expression = "idle"
             self._frame_index = 0
-            self.update(build_welcome_text("idle"))
+            self.update(build_welcome_text("idle", scheme=active_scheme(self)))
 
     def _schedule_idle(self) -> None:
         self._stop_timer()
@@ -196,7 +229,7 @@ class WelcomeBanner(Static):
         self._expression = expression
         self._frame_index = 0
         frames = _EXPRESSION_FRAMES[expression]
-        self.update(build_welcome_text(expression, frame=0))
+        self.update(build_welcome_text(expression, frame=0, scheme=active_scheme(self)))
         if self._mounted and self.display:
             self._anim_timer = self.set_timer(frames[0].duration, self._advance_animation)
 
@@ -208,7 +241,13 @@ class WelcomeBanner(Static):
         next_index = self._frame_index + 1
         if next_index < len(frames):
             self._frame_index = next_index
-            self.update(build_welcome_text(self._expression, frame=next_index))
+            self.update(
+                build_welcome_text(
+                    self._expression,
+                    frame=next_index,
+                    scheme=active_scheme(self),
+                )
+            )
             self._anim_timer = self.set_timer(
                 frames[next_index].duration,
                 self._advance_animation,

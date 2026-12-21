@@ -118,3 +118,32 @@ def test_highlight_body_strips_bgcolor_and_preserves_plain_text() -> None:
 
     huge = "x" * 100_001
     assert highlight_body(huge, "json") == huge
+
+
+def test_highlight_body_respects_color_scheme() -> None:
+    from httpchat.themes import get_scheme
+
+    dracula = get_scheme("dracula")
+    default = get_scheme("default")
+    assert dracula is not None and default is not None
+
+    form_sample = "user = alice"
+    form_hl = highlight_body(form_sample, "form", scheme=dracula)
+    assert isinstance(form_hl, Text)
+    assert form_hl.plain == form_sample
+    styles = [span.style for span in form_hl.spans]
+    assert dracula.form_key in styles
+    assert dracula.muted in styles
+    assert dracula.form_value in styles
+
+    json_sample = '{"key": "value", "num": 42}'
+    hl_default = highlight_body(json_sample, "json", scheme=default)
+    hl_dracula = highlight_body(json_sample, "json", scheme=dracula)
+    assert isinstance(hl_default, Text) and isinstance(hl_dracula, Text)
+    assert hl_dracula.plain == json_sample
+    assert [(s.start, s.end, str(s.style)) for s in hl_default.spans] != [
+        (s.start, s.end, str(s.style)) for s in hl_dracula.spans
+    ]
+    for span in hl_dracula.spans:
+        if isinstance(span.style, Style):
+            assert span.style.bgcolor is None

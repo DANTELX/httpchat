@@ -45,10 +45,10 @@ class ChatViewport(VerticalScroll):
             super().__init__()
             self.show_scroll_to_bottom = show_scroll_to_bottom
 
-    def __init__(self) -> None:
+    def __init__(self, *, pretty_output: bool = True) -> None:
         super().__init__(id="chat-viewport")
         self._empty_banner: Static | None = None
-        self._default_pretty_output: bool = True
+        self._default_pretty_output: bool = pretty_output
         self._show_scroll_to_bottom: bool = False
 
     def _sync_scroll_indicator(self) -> None:
@@ -123,6 +123,13 @@ class ChatViewport(VerticalScroll):
         for bubble in self.query(MessageBubble):
             bubble.set_pretty_output(pretty)
 
+    def refresh_theme(self) -> None:
+        """Re-render the welcome banner and all mounted bubbles for the active theme."""
+        if isinstance(self._empty_banner, WelcomeBanner):
+            self._empty_banner.refresh_theme()
+        for bubble in self.query(MessageBubble):
+            bubble.refresh_theme()
+
     def bubbles(self) -> list[MessageBubble]:
         """Return all rendered message bubbles in transcript order."""
         return list(self.query(MessageBubble))
@@ -185,11 +192,12 @@ class ChatViewport(VerticalScroll):
 class ChatArea(Container):
     """Layered container overlaying the scroll-to-bottom button over ChatViewport."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, pretty_output: bool = True) -> None:
         super().__init__(id="chat-area")
+        self._default_pretty_output = pretty_output
 
     def compose(self) -> ComposeResult:
-        yield ChatViewport()
+        yield ChatViewport(pretty_output=self._default_pretty_output)
         yield ScrollToBottomButton()
 
     @on(ChatViewport.ScrollStateChanged)

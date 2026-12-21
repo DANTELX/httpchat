@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from httpchat.autocomplete import suggest_header_names, suggest_header_values
 from httpchat.http_engine.raw_http import format_bytes
 from httpchat.models import BodyMode, MultipartPart, RequestBody
+from httpchat.themes import THEME_NAMES, resolve_theme_name
 
 HTTP_METHOD_LIST: tuple[str, ...] = (
     "GET",
@@ -36,6 +37,7 @@ CommandKind = Literal[
     "toggle_preview_format",
     "toggle_output_format",
     "toggle_autosave",
+    "set_theme",
     "noop",
     "error",
 ]
@@ -143,6 +145,12 @@ COMMANDS: tuple[CommandSpec, ...] = (
         ("save",),
         "autosave [pause|resume]",
         "Toggle, pause, or resume automatic session saving",
+    ),
+    CommandSpec(
+        "theme",
+        ("colorscheme",),
+        "theme",
+        "Open theme picker with live preview",
     ),
     CommandSpec("help", ("?",), "help", "Open command reference and shortcuts"),
     CommandSpec("keys", ("shortcuts", "bindings"), "keys", "Show all keyboard shortcuts"),
@@ -391,6 +399,17 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
         if action_target is None:
             return CommandResult(kind="error", message="Usage: autosave [pause|resume]")
         return CommandResult(kind="toggle_autosave", subtarget=action_target)
+
+    if canonical == "theme":
+        if not arg:
+            return CommandResult(kind="set_theme", subtarget="")
+        resolved = resolve_theme_name(arg)
+        if resolved is None:
+            return CommandResult(
+                kind="error",
+                message=f"Unknown theme '{arg}'. Available: {', '.join(THEME_NAMES)}",
+            )
+        return CommandResult(kind="set_theme", subtarget=resolved)
 
     if canonical == "help":
         return CommandResult(kind="open_help", help_tab="commands")
@@ -646,7 +665,7 @@ def suggest_prompt_completions(
             if not q or name.startswith(q)
         ]
 
-    # 10. url recent session URLs
+    # 11. url recent session URLs
     if canonical == "url" and recent_urls:
         q = arg_raw.strip().lower()
         seen: list[str] = []

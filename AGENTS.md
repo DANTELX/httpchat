@@ -18,7 +18,9 @@ Guidance for AI coding agents and contributors working in `httpchat`.
 ```text
 src/httpchat/
 ├── cli.py                   # Entry point (--demo, --session, --export, --replay)
+├── config.py                # Scalable TOML config schema, dotted-key helpers & 0600 ConfigStore
 ├── models.py                # Pydantic v2 schemas (requests, responses, cookies, transcripts, snapshots)
+├── themes.py                # Centralized contrast-audited ColorScheme registry & CSS variable tokens
 ├── commands/
 │   └── parser.py            # Prompt command parser, RequestDraft model, COMMANDS & completions
 ├── autocomplete/
@@ -38,8 +40,8 @@ src/httpchat/
 ├── demo/
 │   └── server.py            # Stdlib ThreadingHTTPServer for offline walkthroughs (--demo)
 └── ui/
-    ├── app.py               # HttpChatApp (Screen orchestration, bindings, autosave gating, workers)
-    ├── app.tcss             # Contrast-audited minimalist Textual stylesheet
+    ├── app.py               # HttpChatApp (Screen orchestration, bindings, theme/config wiring, workers)
+    ├── app.tcss             # Theme-variable-driven minimalist Textual stylesheet (no raw hexes)
     ├── formatting.py        # Stdlib body pretty-printing (JSON/HTML/XML/form) & Rich Syntax highlighting
     ├── widgets/
     │   ├── status_bar.py    # Top StatusBar (with auto-save indicator) & quiet 4-item KeyBar
@@ -54,7 +56,8 @@ src/httpchat/
         ├── file_picker.py   # Ctrl+O DirectoryTree modal for multipart/binary/save paths
         ├── search_modal.py  # Ctrl+F fuzzy session search modal
         ├── export_modal.py  # Ctrl+E Markdown/.http/JSONL export & Replay modal
-        └── inspect_modal.py # Wire/curl inspector (i) and bubble unified diff (v)
+        ├── inspect_modal.py # Wire/curl inspector (i) and bubble unified diff (v)
+        └── theme_modal.py   # theme interactive picker with live preview & palette sample
 
 tests/                       # Unit, storage-permission, demo-server, and headless Pilot TUI tests
 scripts/generate_screenshots.py # Reproduces docs/screenshots/*.svg cleanly against DemoServer
@@ -67,11 +70,11 @@ docs/screenshots/            # welcome.svg, chat_main.svg, raw_preview.svg, stat
 ## UI & Design Principles
 
 - **Terminal-native minimalism:** Avoid heavy GUI chrome (oversized buttons, nested bordered boxes, ASCII art clutter, noisy keybind footers). Keep interfaces clean, quiet, and hairline-separated.
-- **Prompt-first composer:** The bottom `>` prompt updates a live **Raw HTTP/1.1** (or `curl`) draft strip above it via prompt commands (`method`, `header`, `json`, `file`, `format`, `send`, `help`, `keys`, `autosave`) or HTTP shorthands (`POST /login {"user":"alice"}`, `/path`).
+- **Prompt-first composer:** The bottom `>` prompt updates a live **Raw HTTP/1.1** (or `curl`) draft strip above it via prompt commands (`method`, `header`, `json`, `file`, `format`, `theme`, `send`, `help`, `keys`, `autosave`) or HTTP shorthands (`POST /login {"user":"alice"}`, `/path`).
 - **Chat layout symmetry:**
-  - Outgoing `RequestBubble`: right-aligned in the viewport, text right-aligned (`text-align: right`) flush against its right cyan accent bar (`#58d1eb`).
-  - Incoming `ResponseBubble`: left-aligned, status-color-coded left bar (`#4ade80` `2xx`, `#58d1eb` `3xx`, `#fbbf24` `4xx`, `#f87171` `5xx`/error), auto-collapsed at `>15` lines or `>2 KB`.
-- **Contrast-audited dark palette:** Stick to legible dark-terminal colors from [app.tcss](src/httpchat/ui/app.tcss): `#e6edf3` (primary), `#f8fafc` (highlight), `#9ca3af` (muted), `#58d1eb` (cyan), `#4ade80` (green), `#fbbf24` (amber), `#f87171` (red). Avoid harsh ANSI defaults (`green`, `red`, `cyan`) or double-dimmed text.
+  - Outgoing `RequestBubble`: right-aligned in the viewport, text right-aligned (`text-align: right`) flush against its right accent bar (`$hc-accent`).
+  - Incoming `ResponseBubble`: left-aligned, status-color-coded left bar (`$hc-success` `2xx`, `$hc-accent` `3xx`, `$hc-warning` `4xx`, `$hc-error` `5xx`/error), auto-collapsed at `>15` lines or `>2 KB`.
+- **Centralized, contrast-audited colorschemes:** Define all palettes in [themes.py](src/httpchat/themes.py) (WCAG AA >= 4.5:1) and reference only `$hc-*` / Textual theme variables in [app.tcss](src/httpchat/ui/app.tcss) and `active_scheme(self)` in Python widgets/modals. Avoid raw hex literals in `src/httpchat/ui/`, harsh ANSI defaults (`green`, `red`, `cyan`), or double-dimmed text.
 - **Quiet context-aware bottom bar & reference modal:** Keep `KeyBar` minimal and context-aware (showing prompt hints, bubble shortcuts, or viewport scroll hints based on focus) and surface complete command/keybinding documentation in `HelpModal`.
 - **Keyboard-only parity:** Avoid terminal-ambiguous bindings like `Ctrl+M` (collides with `Enter`) and always provide terminal-safe alternatives alongside `Ctrl+Enter` (e.g., `Ctrl+S` in `BodyEditorModal`, `Ctrl+T` for mode/mask toggles).
 - **Transparent auto-save:** Top `StatusBar` shows `auto-save` / `auto-save paused` (enabled by default), controlled via `autosave [pause|resume]`.

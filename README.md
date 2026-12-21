@@ -87,6 +87,8 @@ flowchart LR
 ```
 
 - `src/httpchat/models.py` — Pydantic v2 schemas for requests, responses, cookies, file metadata, transcripts, and snapshots.
+- `src/httpchat/themes.py` — Centralized contrast-audited colorscheme registry (`default`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `nord`, `tokyo-night`) driving Textual CSS variables, Rich markup, and Pygments syntax highlighting.
+- `src/httpchat/config.py` — Persistent TOML configuration (`~/.config/httpchat/config.toml`), schema validation with forward compatibility, and dotted-key helpers.
 - `src/httpchat/validator/` — Real-time pre-flight validation engine.
 - `src/httpchat/http_engine/` — Non-blocking `httpx.AsyncClient` wrapper, HTTP/1.1 wire serializer, multipart payload builder, and `curl` exporter.
 - `src/httpchat/autocomplete/` — IANA header catalog, context-aware value hints, and subsequence fuzzy scorer.
@@ -121,6 +123,7 @@ Build requests incrementally from the **`>`** prompt while watching the **Live R
 | `search` | Open fuzzy transcript search modal (`Ctrl+F`) |
 | `export [md\|http\|jsonl\|replay]` | Open Export / Replay modal (`Ctrl+E`), optionally pre-selecting format |
 | `autosave [pause\|resume]` (`save`) | Toggle, pause, or resume automatic session saving |
+| `theme` (`colorscheme`) | Open interactive theme picker modal with live preview and color palette sample (or `theme <name>` to switch directly) |
 | `help` (`?`) | Open interactive command reference modal |
 | `keys` (`shortcuts`, `bindings`) | Open keyboard shortcuts reference modal |
 
@@ -174,6 +177,26 @@ httpchat --export ~/.config/httpchat/sessions/auth-debug.jsonl --format http --o
 # Replay a recorded session against a staging host
 httpchat https://staging.example.com --replay ~/.config/httpchat/sessions/auth-debug.jsonl
 ```
+
+---
+
+## Configuration & Themes
+
+`httpchat` persists preferences in `~/.config/httpchat/config.toml` (override directory via `HTTPCHAT_CONFIG_DIR`). Run `theme` (or `colorscheme`) to open the interactive **Theme Picker** popup with live preview and color palette samples (`Up`/`Down` or `j`/`k` to preview, `Enter` to apply & save, `Esc` to cancel), or switch directly with `theme <name>`:
+
+```toml
+# httpchat configuration
+version = 1
+
+[ui]
+theme = "tokyo-night"   # default | catppuccin-mocha | dracula | gruvbox-dark | nord | tokyo-night
+pretty_output = true
+
+[session]
+autosave = true
+```
+
+Aliases `catppuccin` (`catppuccin-mocha`), `gruvbox` (`gruvbox-dark`), and `tokyo` (`tokyo-night`) are also accepted.
 
 ---
 

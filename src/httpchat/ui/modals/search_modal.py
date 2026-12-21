@@ -13,6 +13,7 @@ from textual.widgets.option_list import Option
 from httpchat.models import SessionTranscript
 from httpchat.session.search import SearchHit, search_all_sessions, search_transcript
 from httpchat.session.storage import SessionStorage
+from httpchat.themes import active_scheme
 
 
 class SearchModal(ModalScreen[SearchHit | None]):
@@ -50,9 +51,10 @@ class SearchModal(ModalScreen[SearchHit | None]):
                     classes="modal-input",
                 )
             yield OptionList(id="search-results")
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]Enter[/] jump   [bold #e6edf3]Up/Down[/] select   "
-                "[bold #e6edf3]Tab[/] scope   [bold #e6edf3]Esc[/] close",
+                f"[bold {s.text}]Enter[/] jump   [bold {s.text}]Up/Down[/] select   "
+                f"[bold {s.text}]Tab[/] scope   [bold {s.text}]Esc[/] close",
                 classes="modal-footer",
             )
 

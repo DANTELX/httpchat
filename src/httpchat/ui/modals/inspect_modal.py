@@ -16,6 +16,7 @@ from textual.widgets import Static
 
 from httpchat.http_engine.curl_export import mask_header_value, to_curl
 from httpchat.models import RequestMessage, ResponseMessage
+from httpchat.themes import active_scheme
 
 
 def mask_raw_http_headers(raw_http: str) -> str:
@@ -98,9 +99,10 @@ class InspectModal(ModalScreen[None]):
                 yield Static("", id="inspect-mask-state", classes="modal-tab")
             with VerticalScroll(classes="modal-scroll"):
                 yield Static("", id="inspect-content-text", markup=False)
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]tab[/] raw/curl   [bold #e6edf3]m[/] toggle mask   "
-                "[bold #e6edf3]y[/] copy   [bold #e6edf3]esc[/] close",
+                f"[bold {s.text}]tab[/] raw/curl   [bold {s.text}]m[/] toggle mask   "
+                f"[bold {s.text}]y[/] copy   [bold {s.text}]esc[/] close",
                 classes="modal-footer",
             )
 
@@ -188,9 +190,10 @@ class DiffModal(ModalScreen[None]):
             yield Static("", id="diff-target-bar", classes="modal-bar", markup=False)
             with VerticalScroll(classes="modal-scroll"):
                 yield Static("", id="diff-output", markup=True)
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]n/p[/] or [bold #e6edf3][ / ][/] switch target   "
-                "[bold #e6edf3]esc[/] close",
+                f"[bold {s.text}]n/p[/] or [bold {s.text}][ / ][/] switch target   "
+                f"[bold {s.text}]esc[/] close",
                 classes="modal-footer",
             )
 
@@ -198,11 +201,12 @@ class DiffModal(ModalScreen[None]):
         self._render_diff()
 
     def _render_diff(self) -> None:
+        s = active_scheme(self)
         bar = self.query_one("#diff-target-bar", Static)
         output = self.query_one("#diff-output", Static)
         if not self._candidates:
             bar.update("no other bubble to compare")
-            output.update("[dim]Need at least two bubbles to diff.[/]")
+            output.update(f"[{s.muted}]Need at least two bubbles to diff.[/]")
             return
 
         other = self._candidates[self._idx]
@@ -217,18 +221,18 @@ class DiffModal(ModalScreen[None]):
 
         diff_lines = build_bubble_diff_lines(self._base, other)
         if not diff_lines:
-            output.update("[#4ade80]No differences between selected bubbles.[/]")
+            output.update(f"[{s.success}]No differences between selected bubbles.[/]")
             return
 
         rendered: list[str] = []
         for line in diff_lines:
             escaped = escape(line)
             if line.startswith(("+++", "---", "@@")):
-                rendered.append(f"[bold #58d1eb]{escaped}[/]")
+                rendered.append(f"[bold {s.accent}]{escaped}[/]")
             elif line.startswith("+"):
-                rendered.append(f"[#4ade80]{escaped}[/]")
+                rendered.append(f"[{s.success}]{escaped}[/]")
             elif line.startswith("-"):
-                rendered.append(f"[#f87171]{escaped}[/]")
+                rendered.append(f"[{s.error}]{escaped}[/]")
             else:
                 rendered.append(escaped)
         output.update("\n".join(rendered))
