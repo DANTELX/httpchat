@@ -21,8 +21,9 @@ class BodyEditorModal(ModalScreen[RequestBody | None]):
 
     BINDINGS = [
         Binding("escape", "cancel", "Cancel", priority=True),
+        Binding("ctrl+s", "apply", "Apply", priority=True),
         Binding("ctrl+enter", "apply", "Apply", priority=True),
-        Binding("ctrl+m", "cycle_mode", "Cycle Mode", priority=True),
+        Binding("ctrl+t", "cycle_mode", "Cycle Mode", priority=True),
     ]
 
     def __init__(
@@ -49,8 +50,8 @@ class BodyEditorModal(ModalScreen[RequestBody | None]):
             yield TextArea(self._content, id="body-editor-area")
             yield Static("", id="body-editor-status", classes="modal-status", markup=False)
             yield Static(
-                "[bold #e6edf3]ctrl+enter[/] apply   [bold #e6edf3]ctrl+m[/] mode   "
-                "[bold #e6edf3]esc[/] cancel",
+                "[bold #e6edf3]Ctrl+S[/] or [bold #e6edf3]Ctrl+Enter[/] apply   "
+                "[bold #e6edf3]Ctrl+T[/] mode   [bold #e6edf3]Esc[/] cancel",
                 classes="modal-footer",
             )
 

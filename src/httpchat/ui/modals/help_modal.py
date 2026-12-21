@@ -24,6 +24,7 @@ _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("Ctrl+F", "Search current or all saved session transcripts"),
             ("Ctrl+E", "Export session (Markdown / .http / JSONL) or Replay"),
             ("Ctrl+O", "Open visual file picker to attach multipart/binary file"),
+            ("Ctrl+Up / Ctrl+Down", "Jump to bubbles and step up/down (returns to prompt)"),
             ("Ctrl+Q", "Quit httpchat"),
         ),
     ),
@@ -33,12 +34,14 @@ _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("Enter", "Execute command or HTTP shorthand"),
             ("Tab", "Accept highlighted command, header, or file path"),
             ("Up / Down", "Navigate autocomplete or recall command history"),
+            ("PageUp / PageDown", "Scroll chat history while staying in prompt"),
             ("Esc", "Dismiss autocomplete popup"),
         ),
     ),
     (
         "Focused Chat Bubble",
         (
+            ("j / k  or  [ / ]", "Focus next / previous chat bubble"),
             ("h", "Expand or collapse truncated headers"),
             ("b", "Expand or collapse truncated body"),
             ("f", "Toggle pretty (formatted + highlighted) vs. raw body"),
@@ -49,14 +52,18 @@ _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("v", "Unified diff against another message bubble"),
             ("p", "Pin detected Set-Cookie / Bearer token into session state"),
             ("s / d", "Save binary download to disk or discard payload"),
+            ("Esc", "Return focus to command prompt"),
         ),
     ),
     (
         "Modals",
         (
-            ("1 / 2 / 3", "Switch tabs in State, Export, or Help modals"),
-            ("Tab", "Switch focus or cycle view/scope/format"),
-            ("Esc", "Close active modal"),
+            ("1 / 2 / 3", "Switch tabs in State or Help modals"),
+            ("Tab / Shift+Tab", "Switch focus or cycle Export format"),
+            ("Ctrl+T", "Cycle Body Editor mode or toggle Export secret mask"),
+            ("Ctrl+S", "Apply and close Body Editor (terminal-safe alternative to Ctrl+Enter)"),
+            ("Backspace / Ctrl+Up", "Go to parent directory in File Picker"),
+            ("Esc", "Return from add-input to table, or close active modal"),
         ),
     ),
 )
@@ -96,6 +103,8 @@ class HelpModal(ModalScreen[None]):
         Binding("tab", "toggle_tab", "Switch Tab", priority=True),
         Binding("1", "show_commands", "Commands", show=False),
         Binding("2", "show_shortcuts", "Shortcuts", show=False),
+        Binding("j", "scroll_down", "Scroll Down", show=False),
+        Binding("k", "scroll_up", "Scroll Up", show=False),
     ]
 
     def __init__(self, initial_tab: Literal["commands", "shortcuts"] = "commands") -> None:
@@ -111,8 +120,8 @@ class HelpModal(ModalScreen[None]):
             with VerticalScroll(classes="modal-scroll", id="help-scroll"):
                 yield Static("", id="help-content", markup=True)
             yield Static(
-                "[bold #e6edf3]1/2[/] or [bold #e6edf3]tab[/] switch tab   "
-                "[bold #e6edf3]↑/↓[/] scroll   [bold #e6edf3]esc[/] close",
+                "[bold #e6edf3]1/2[/] or [bold #e6edf3]Tab[/] switch tab   "
+                "[bold #e6edf3]Up/Down[/] scroll   [bold #e6edf3]Esc[/] close",
                 classes="modal-footer",
             )
 
@@ -154,6 +163,12 @@ class HelpModal(ModalScreen[None]):
     def action_toggle_tab(self) -> None:
         self._tab = "shortcuts" if self._tab == "commands" else "commands"
         self._render_tab()
+
+    def action_scroll_down(self) -> None:
+        self.query_one("#help-scroll", VerticalScroll).scroll_down(animate=False)
+
+    def action_scroll_up(self) -> None:
+        self.query_one("#help-scroll", VerticalScroll).scroll_up(animate=False)
 
     def action_close(self) -> None:
         self.dismiss(None)

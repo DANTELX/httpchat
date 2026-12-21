@@ -251,6 +251,7 @@ class StateDrawerModal(ModalScreen[bool]):
         raw = event.value.strip()
         if not raw:
             return
+        is_var = False
         if ":" in raw:
             name, val = raw.split(":", 1)
             if not name.strip():
@@ -265,6 +266,7 @@ class StateDrawerModal(ModalScreen[bool]):
                 return
             self._manager.set_variable(name.strip(), val.strip())
             self._set_status(f"Set variable {name.strip()}")
+            is_var = True
         else:
             self._set_status("Use 'Header: Value' or 'var=value'.")
             return
@@ -272,6 +274,8 @@ class StateDrawerModal(ModalScreen[bool]):
         event.input.value = ""
         self._dirty = True
         self._refresh_all_tables()
+        target_id = "#vars-table" if is_var else "#headers-table"
+        self.query_one(target_id, DataTable).focus()
 
     @on(Input.Submitted, "#snap-name")
     def _on_snapshot_submitted(self, event: Input.Submitted) -> None:
@@ -388,5 +392,17 @@ class StateDrawerModal(ModalScreen[bool]):
         self._refresh_all_tables()
         self._set_status(f"Restored snapshot '{snap.name}'")
 
+    def _focus_active_table(self) -> None:
+        if self._active_tab == "cookies":
+            self.query_one("#cookies-table", DataTable).focus()
+        elif self._active_tab == "hdrs":
+            self.query_one("#headers-table", DataTable).focus()
+        else:
+            self.query_one("#snapshots-table", DataTable).focus()
+
     def action_close(self) -> None:
+        if isinstance(self.focused, Input):
+            self._focus_active_table()
+            self._set_status("Returned to table (esc again to close)")
+            return
         self.dismiss(self._dirty)

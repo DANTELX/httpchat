@@ -31,12 +31,12 @@ class ExportModal(ModalScreen[ExportAction | None]):
     BINDINGS = [
         Binding("escape", "cancel", "Cancel", priority=True),
         Binding("tab", "cycle_format", "Format", priority=True),
-        Binding("ctrl+m", "toggle_mask", "Mask", priority=True),
-        Binding("1", "mode_md", "Markdown", show=False),
-        Binding("2", "mode_http", ".http", show=False),
-        Binding("3", "mode_jsonl", "JSONL", show=False),
-        Binding("4", "mode_replay", "Replay", show=False),
-        Binding("m", "toggle_mask", "Mask", show=False),
+        Binding("shift+tab", "prev_format", "Prev Format", priority=True),
+        Binding("ctrl+t", "toggle_mask", "Mask", priority=True),
+        Binding("alt+1", "mode_md", "Markdown", priority=True, show=False),
+        Binding("alt+2", "mode_http", ".http", priority=True, show=False),
+        Binding("alt+3", "mode_jsonl", "JSONL", priority=True, show=False),
+        Binding("alt+4", "mode_replay", "Replay", priority=True, show=False),
         Binding("ctrl+enter", "execute", "Execute", priority=True),
     ]
 
@@ -57,18 +57,18 @@ class ExportModal(ModalScreen[ExportAction | None]):
         with Vertical(id="export-dialog", classes="modal-dialog"):
             yield Static("Export or Replay Session", classes="modal-title")
             with Horizontal(classes="modal-bar"):
-                yield Static("[1] md", id="exp-md", classes="modal-tab active")
-                yield Static("[2] http", id="exp-http", classes="modal-tab")
-                yield Static("[3] jsonl", id="exp-jsonl", classes="modal-tab")
-                yield Static("[4] replay", id="exp-replay", classes="modal-tab")
+                yield Static("md", id="exp-md", classes="modal-tab active")
+                yield Static("http", id="exp-http", classes="modal-tab")
+                yield Static("jsonl", id="exp-jsonl", classes="modal-tab")
+                yield Static("replay", id="exp-replay", classes="modal-tab")
                 yield Static("mask: on", id="exp-mask", classes="modal-tab")
             yield Static("output file:", id="export-field-label", classes="section-label")
             with Horizontal(classes="modal-input-row"):
                 yield Static("> ", classes="modal-sigil")
                 yield Input(value=default_path, id="export-path-input", classes="modal-input")
             yield Static(
-                "[bold #e6edf3]tab/1-4[/] format   [bold #e6edf3]^m[/] mask   "
-                "[bold #e6edf3]enter[/] execute   [bold #e6edf3]esc[/] cancel",
+                "[bold #e6edf3]Tab[/] format   [bold #e6edf3]Ctrl+T[/] mask   "
+                "[bold #e6edf3]Enter[/] execute   [bold #e6edf3]Esc[/] cancel",
                 classes="modal-footer",
             )
 
@@ -120,6 +120,16 @@ class ExportModal(ModalScreen[ExportAction | None]):
         )
         idx = order.index(self._mode)
         self._set_mode(order[(idx + 1) % len(order)])
+
+    def action_prev_format(self) -> None:
+        order: tuple[Literal["md", "http", "jsonl", "replay"], ...] = (
+            "md",
+            "http",
+            "jsonl",
+            "replay",
+        )
+        idx = order.index(self._mode)
+        self._set_mode(order[(idx - 1) % len(order)])
 
     def action_mode_md(self) -> None:
         self._set_mode("md")
