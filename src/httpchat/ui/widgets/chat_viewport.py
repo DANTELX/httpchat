@@ -14,6 +14,7 @@ from textual.widgets import Static
 from httpchat.models import RequestMessage, ResponseMessage
 from httpchat.session.state import CarryOverSuggestions
 from httpchat.ui.widgets.bubble import MessageBubble, RequestBubble, ResponseBubble
+from httpchat.ui.widgets.mascot import WelcomeBanner
 
 
 class ScrollToBottomButton(Static):
@@ -85,17 +86,7 @@ class ChatViewport(VerticalScroll):
         self.scroll_to_latest(focus_latest=isinstance(self.app.focused, MessageBubble))
 
     def compose(self) -> ComposeResult:
-        banner = Static(
-            "[bold #58d1eb]httpchat[/]\n"
-            "[#9ca3af]Conversational CLI HTTP Client[/]\n\n"
-            "[#9ca3af]Try [bold #e6edf3]GET /users[/] or "
-            '[bold #e6edf3]POST /login {"user":"alice"}[/], '
-            "then [bold #e6edf3]send[/] ([bold #e6edf3]Ctrl+Enter[/]).[/]\n"
-            "[#9ca3af]Type [bold #e6edf3]help[/] for commands · "
-            "[bold #e6edf3]keys[/] for shortcuts · "
-            "[bold #e6edf3]Ctrl+Up[/] to browse responses.[/]",
-            id="empty-state",
-        )
+        banner = WelcomeBanner(id="empty-state")
         self._empty_banner = banner
         yield banner
 

@@ -1,5 +1,6 @@
 """Headless Textual Pilot tests for the minimalist terminal-native httpchat TUI."""
 
+import random
 from pathlib import Path
 
 import httpx
@@ -20,6 +21,7 @@ from httpchat.ui.widgets.autocomplete_popup import PromptAutocompletePopup
 from httpchat.ui.widgets.bubble import RequestBubble, ResponseBubble
 from httpchat.ui.widgets.chat_viewport import ChatViewport, ScrollToBottomButton
 from httpchat.ui.widgets.composer import Composer
+from httpchat.ui.widgets.mascot import WelcomeBanner, build_ping_text
 from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
 
 
@@ -628,7 +630,85 @@ async def test_tui_minimal_welcome_and_placeholder(tmp_path: Path) -> None:
         assert "help" in welcome
         assert "/help" not in welcome
         assert "|__" not in welcome
+        assert "▄▄▄▄▄▄▄" in welcome
+        assert "▄ ▄" in welcome
         assert app.query_one("#prompt-input", Input).placeholder == "Type a command or help..."
+
+
+async def test_tui_ping_mascot_blink_lifecycle(tmp_path: Path) -> None:
+    for expr, frame_count in (("idle", 1), ("blink", 1), ("sending", 6), ("error", 4)):
+        for frame in range(frame_count):
+            lines = build_ping_text(expr, frame=frame).plain.splitlines()
+            assert len(lines) == 4, (expr, frame, lines)
+            assert {len(line) for line in lines} == {11}, (expr, frame, lines)
+
+    storage = SessionStorage(config_dir=tmp_path)
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="ping-blink",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        await pilot.pause()
+        banner = app.query_one("#empty-state", WelcomeBanner)
+        assert banner._anim_timer is not None
+        assert banner._expression == "idle"
+        assert "▄ ▄" in str(banner.render())
+
+        # Weighted random chooser hits all three animated expressions when visible
+        banner._rng = random.Random(0)
+        seen = {banner._choose_next_expression() for _ in range(80)}
+        assert seen == {"blink", "sending", "error"}
+
+        # Check each frame synchronously so real 0.12s–0.22s animation timers cannot race CI
+        banner._start_expression("blink")
+        assert "▁ ▁" in str(banner.render())
+        banner._advance_animation()
+        assert banner._expression == "idle"
+        assert "▄ ▄" in str(banner.render())
+
+        # Sending wave steps through all frames and returns to idle
+        banner._start_expression("sending")
+        assert "▀▄▄" in str(banner.render())
+        banner._advance_animation()
+        assert "▄▀▄" in str(banner.render())
+        banner._advance_animation()
+        assert "▄▄▀" in str(banner.render())
+        for _ in range(4):
+            banner._advance_animation()
+        assert banner._expression == "idle"
+        assert "▄ ▄" in str(banner.render())
+
+        # Error expression shows alert eyes, wince, and returns to idle
+        banner._start_expression("error")
+        assert "× ×" in str(banner.render())
+        banner._advance_animation()
+        assert "▁ ▁" in str(banner.render())
+        banner._advance_animation()
+        assert "× ×" in str(banner.render())
+        for _ in range(2):
+            banner._advance_animation()
+        assert banner._expression == "idle"
+        assert "▄ ▄" in str(banner.render())
+
+        # Adding a message mid-expression hides the banner, stops the timer, and resets to idle
+        viewport = app.query_one(ChatViewport)
+        banner._start_expression("error")
+        viewport.add_message(
+            RequestMessage(id="req-ping-1", method="GET", url="https://api.example.com/health"),
+        )
+        await pilot.pause()
+        assert not banner.display
+        assert banner._anim_timer is None
+        assert banner._expression == "idle"
+
+        # Clearing messages restores the banner open-eyed and restarts the timer
+        viewport.clear_messages()
+        await pilot.pause()
+        assert banner.display
+        assert "▄ ▄" in str(banner.render())
+        assert banner._anim_timer is not None
 
 
 async def test_tui_help_and_keys_modal(tmp_path: Path) -> None:
