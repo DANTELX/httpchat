@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import httpx
+from textual.content import Content
 from textual.widgets import Input, OptionList, Static, TextArea
 
 from httpchat.models import BodyMode, RequestMessage, ResponseMessage
@@ -49,6 +50,12 @@ def _mock_transport() -> httpx.MockTransport:
             )
         if request.url.path == "/v2":
             return httpx.Response(200, json={"hello": "v2"})
+        if request.url.path == "/html":
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "text/html"},
+                content=b"<!DOCTYPE html><html><body><h1>Hello</h1><p>World</p></body></html>",
+            )
         return httpx.Response(200, json={"hello": "world"})
 
     return httpx.MockTransport(handler)
@@ -199,6 +206,94 @@ async def test_tui_independent_header_and_body_expand_collapse() -> None:
         await pilot.pause()
         assert req_bubble.headers_expanded is False
         assert req_bubble.expanded is False
+
+
+async def test_tui_pretty_and_raw_output_toggle() -> None:
+    app = HttpChatApp(base_url="https://api.example.com", transport=_mock_transport())
+    async with app.run_test(size=(120, 38)) as pilot:
+        prompt = app.query_one("#prompt-input", Input)
+        status = app.query_one(StatusBar)
+        assert app.pretty_output is True
+        assert "pretty" in str(status.render())
+
+        prompt.value = 'POST /echo {"name":"alice"}'
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        req_bubble = app.query_one(RequestBubble)
+        req_body = req_bubble.query_one(f"#body-{req_bubble.req.id}", Static)
+        req_rendered = req_body.render()
+        assert isinstance(req_rendered, Content)
+        assert len(req_rendered.spans) > 0
+        assert req_rendered.plain == '{\n  "name": "alice"\n}'
+
+        prompt.value = "GET /html"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+
+        html_resp = list(app.query(ResponseBubble))[1]
+        html_body = html_resp.query_one(f"#body-{html_resp.resp.id}", Static)
+        html_hdr = html_resp.query_one(f"#hdr-{html_resp.resp.id}", Static)
+        html_rendered = html_body.render()
+        assert isinstance(html_rendered, Content)
+        assert len(html_rendered.spans) > 0
+        assert "  <body>\n    <h1>\n      Hello\n    </h1>" in html_rendered.plain
+        assert "html" in str(html_hdr.render())
+
+        # Per-bubble toggle via 'f' affects only the focused bubble
+        html_resp.focus()
+        await pilot.press("f")
+        await pilot.pause()
+        assert html_resp.pretty_output is False
+        assert req_bubble.pretty_output is True
+        raw_rendered = html_body.render()
+        assert str(raw_rendered) == (
+            "<!DOCTYPE html><html><body><h1>Hello</h1><p>World</p></body></html>"
+        )
+        assert "raw" in str(html_hdr.render())
+        assert isinstance(req_body.render(), Content)
+
+        # Toggle back to pretty
+        await pilot.press("f")
+        await pilot.pause()
+        assert html_resp.pretty_output is True
+        assert isinstance(html_body.render(), Content)
+
+        # Global toggle via 'format raw' switches all bubbles and new bubbles
+        prompt.focus()
+        prompt.value = "format raw"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.pretty_output is False
+        assert "raw" in str(status.render())
+        assert req_bubble.pretty_output is False
+        assert html_resp.pretty_output is False
+        assert str(req_body.render()) == '{"name":"alice"}'
+
+        prompt.value = "GET /html"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+        new_html_resp = list(app.query(ResponseBubble))[2]
+        assert new_html_resp.pretty_output is False
+        new_html_body = new_html_resp.query_one(f"#body-{new_html_resp.resp.id}", Static)
+        assert (
+            str(new_html_body.render())
+            == "<!DOCTYPE html><html><body><h1>Hello</h1><p>World</p></body></html>"
+        )
+
+        # Global toggle back to pretty
+        prompt.value = "format pretty"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.pretty_output is True
+        assert "pretty" in str(status.render())
+        assert req_bubble.pretty_output is True
+        assert html_resp.pretty_output is True
+        assert new_html_resp.pretty_output is True
+        assert isinstance(new_html_body.render(), Content)
 
 
 async def test_tui_live_draft_curl_toggle_and_validation_errors() -> None:

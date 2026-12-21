@@ -126,6 +126,20 @@ def test_command_actions_and_errors() -> None:
 
     assert execute_prompt_command("autosave invalid", draft).kind == "error"
 
+    fmt_toggle = execute_prompt_command("format", draft)
+    assert fmt_toggle.kind == "toggle_output_format"
+    assert fmt_toggle.subtarget == "toggle"
+
+    fmt_pretty = execute_prompt_command("fmt pretty", draft)
+    assert fmt_pretty.kind == "toggle_output_format"
+    assert fmt_pretty.subtarget == "pretty"
+
+    fmt_raw = execute_prompt_command("format raw", draft)
+    assert fmt_raw.kind == "toggle_output_format"
+    assert fmt_raw.subtarget == "raw"
+
+    assert execute_prompt_command("format invalid", draft).kind == "error"
+
     body_res = execute_prompt_command("json", draft)
     assert body_res.kind == "open_body_editor"
     assert body_res.initial_body_mode == BodyMode.JSON
@@ -183,6 +197,12 @@ def test_prompt_autocomplete_suggestions() -> None:
 
     autosave_hits = suggest_prompt_completions("autosave p", draft)
     assert [s.insert_text for s in autosave_hits] == ["autosave pause"]
+
+    fmt_hits = suggest_prompt_completions("format p", draft)
+    assert [s.insert_text for s in fmt_hits] == ["format pretty"]
+
+    fmt_raw_hits = suggest_prompt_completions("format r", draft)
+    assert [s.insert_text for s in fmt_raw_hits] == ["format raw"]
 
     url_hits = suggest_prompt_completions(
         "url /us",
