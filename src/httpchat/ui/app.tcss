@@ -127,6 +127,10 @@ ResponseBubble.status-err {
     color: #58d1eb;
 }
 
+.bubble-headers-toggle {
+    margin-top: 0;
+}
+
 .bubble-action-row {
     width: 100%;
     height: 1;

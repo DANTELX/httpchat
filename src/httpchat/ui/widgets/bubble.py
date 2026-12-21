@@ -62,17 +62,17 @@ def compute_collapsed_preview(
 def _format_headers_block(
     headers: dict[str, str],
     expanded: bool,
-) -> tuple[str, int]:
+) -> tuple[str, bool, int]:
+    """Format headers and report (rendered_text, is_collapsible, hidden_when_collapsed)."""
     items = list(headers.items())
     if not items:
-        return "", 0
-    if expanded or len(items) <= DEFAULT_MAX_HEADERS:
-        return "\n".join(f"{k}: {v}" for k, v in items), 0
+        return "", False, 0
+    total_hidden = max(0, len(items) - DEFAULT_MAX_HEADERS)
+    is_collapsible = total_hidden > 0
+    if expanded or not is_collapsible:
+        return "\n".join(f"{k}: {v}" for k, v in items), is_collapsible, total_hidden
     shown = items[:DEFAULT_MAX_HEADERS]
-    hidden = len(items) - DEFAULT_MAX_HEADERS
-    lines = [f"{k}: {v}" for k, v in shown]
-    lines.append(f"… (+{hidden} more headers)")
-    return "\n".join(lines), hidden
+    return "\n".join(f"{k}: {v}" for k, v in shown), True, total_hidden
 
 
 class MessageBubble(Vertical):
@@ -81,27 +81,113 @@ class MessageBubble(Vertical):
     can_focus = True
 
     BINDINGS = [
-        Binding("space", "toggle_expand", "Expand/Collapse", show=False),
-        Binding("enter", "toggle_expand", "Expand/Collapse", show=False),
+        Binding("space", "toggle_expand", "Expand/Collapse All", show=False),
+        Binding("enter", "toggle_expand", "Expand/Collapse All", show=False),
+        Binding("h", "toggle_headers", "Expand/Collapse Headers", show=False),
+        Binding("b", "toggle_body", "Expand/Collapse Body", show=False),
     ]
 
     def __init__(self, message: RequestMessage | ResponseMessage) -> None:
         super().__init__(id=f"bubble-{message.id}")
         self.message = message
-        self.expanded = False
-        self._is_collapsible = False
+        self.headers_expanded = False
+        self.body_expanded = False
+        self._headers_collapsible = False
+        self._body_collapsible = False
+
+    @property
+    def _is_collapsible(self) -> bool:
+        return self._headers_collapsible or self._body_collapsible
+
+    @property
+    def expanded(self) -> bool:
+        return (
+            self._is_collapsible
+            and ((not self._headers_collapsible) or self.headers_expanded)
+            and ((not self._body_collapsible) or self.body_expanded)
+        )
 
     def action_toggle_expand(self) -> None:
-        """Toggle full vs. collapsed body & header display."""
+        """Toggle full vs. collapsed display for both headers and body."""
         if not self._is_collapsible:
             return
-        self.expanded = not self.expanded
+        target = not self.expanded
+        if self._headers_collapsible:
+            self.headers_expanded = target
+        if self._body_collapsible:
+            self.body_expanded = target
+        self._sync_content()
+
+    def action_toggle_headers(self) -> None:
+        """Toggle full vs. collapsed display for headers independently."""
+        if not self._headers_collapsible:
+            return
+        self.headers_expanded = not self.headers_expanded
+        self._sync_content()
+
+    def action_toggle_body(self) -> None:
+        """Toggle full vs. collapsed display for body independently."""
+        if not self._body_collapsible:
+            return
+        self.body_expanded = not self.body_expanded
         self._sync_content()
 
     def on_click(self, event: events.Click) -> None:
         self.focus()
-        if event.widget is not None and event.widget.has_class("bubble-toggle"):
-            self.action_toggle_expand()
+        if event.widget is None:
+            return
+        if event.widget.has_class("bubble-headers-toggle"):
+            self.action_toggle_headers()
+        elif event.widget.has_class("bubble-body-toggle"):
+            self.action_toggle_body()
+
+    def _sync_headers_section(
+        self,
+        headers: dict[str, str],
+        hdrs_widget: Static,
+        hdr_tog_widget: Static,
+    ) -> None:
+        headers_text, is_collapsible, hidden_hdrs = _format_headers_block(
+            headers, self.headers_expanded
+        )
+        self._headers_collapsible = is_collapsible
+        hdrs_widget.update(headers_text)
+        hdrs_widget.display = bool(headers_text)
+
+        if is_collapsible:
+            if self.headers_expanded:
+                hdr_tog_widget.update("▾ collapse headers — h")
+            else:
+                noun = "header" if hidden_hdrs == 1 else "headers"
+                hdr_tog_widget.update(f"▸ +{hidden_hdrs} more {noun} — h")
+            hdr_tog_widget.display = True
+        else:
+            hdr_tog_widget.display = False
+
+    def _sync_body_section(
+        self,
+        raw_body: str,
+        body_widget: Static,
+        body_tog_widget: Static,
+    ) -> None:
+        preview, was_truncated, hidden_lines, hidden_bytes = compute_collapsed_preview(raw_body)
+        self._body_collapsible = was_truncated
+        body_widget.update(raw_body if self.body_expanded else preview)
+        body_widget.display = bool(raw_body)
+
+        if was_truncated:
+            if self.body_expanded:
+                body_tog_widget.update("▾ collapse body — b")
+            else:
+                detail = (
+                    f"{hidden_lines} lines / {format_bytes(hidden_bytes)} hidden"
+                    if hidden_lines > 0
+                    else f"{format_bytes(hidden_bytes)} hidden"
+                )
+                body_tog_widget.update(f"▸ show more ({detail}) — b")
+            body_tog_widget.display = True
+        else:
+            body_tog_widget.display = False
 
     def _sync_content(self) -> None:
         raise NotImplementedError
@@ -117,8 +203,19 @@ class RequestBubble(MessageBubble):
     def compose(self) -> ComposeResult:
         yield Static("", classes="bubble-header", id=f"hdr-{self.req.id}")
         yield Static("", classes="bubble-headers", id=f"hdrs-{self.req.id}", markup=False)
+        yield Static(
+            "",
+            classes="bubble-toggle bubble-headers-toggle",
+            id=f"hdr-tog-{self.req.id}",
+            markup=False,
+        )
         yield Static("", classes="bubble-body", id=f"body-{self.req.id}", markup=False)
-        yield Static("", classes="bubble-toggle", id=f"tog-{self.req.id}", markup=False)
+        yield Static(
+            "",
+            classes="bubble-toggle bubble-body-toggle",
+            id=f"body-tog-{self.req.id}",
+            markup=False,
+        )
 
     def on_mount(self) -> None:
         self._sync_content()
@@ -141,8 +238,9 @@ class RequestBubble(MessageBubble):
     def _sync_content(self) -> None:
         hdr_widget = self.query_one(f"#hdr-{self.req.id}", Static)
         hdrs_widget = self.query_one(f"#hdrs-{self.req.id}", Static)
+        hdr_tog_widget = self.query_one(f"#hdr-tog-{self.req.id}", Static)
         body_widget = self.query_one(f"#body-{self.req.id}", Static)
-        tog_widget = self.query_one(f"#tog-{self.req.id}", Static)
+        body_tog_widget = self.query_one(f"#body-tog-{self.req.id}", Static)
 
         size_str = format_bytes(self.req.size_bytes) if self.req.size_bytes else "0 B"
         hdr_widget.update(
@@ -150,30 +248,8 @@ class RequestBubble(MessageBubble):
             f"[#9ca3af]·  {size_str}  ·  {escape(self.req.id)}[/]"
         )
 
-        headers_text, hidden_hdrs = _format_headers_block(self.req.headers, self.expanded)
-        hdrs_widget.update(headers_text)
-        hdrs_widget.display = bool(headers_text)
-
-        raw_body = self._body_text()
-        preview, was_truncated, hidden_lines, hidden_bytes = compute_collapsed_preview(raw_body)
-        self._is_collapsible = was_truncated or hidden_hdrs > 0
-
-        body_widget.update(raw_body if self.expanded else preview)
-        body_widget.display = bool(raw_body)
-
-        if self._is_collapsible:
-            if self.expanded:
-                tog_widget.update("▾ collapse (space)")
-            else:
-                detail = (
-                    f"{hidden_lines} lines / {format_bytes(hidden_bytes)} hidden"
-                    if was_truncated
-                    else f"{hidden_hdrs} headers hidden"
-                )
-                tog_widget.update(f"▸ show more ({detail}) — space")
-            tog_widget.display = True
-        else:
-            tog_widget.display = False
+        self._sync_headers_section(self.req.headers, hdrs_widget, hdr_tog_widget)
+        self._sync_body_section(self._body_text(), body_widget, body_tog_widget)
 
 
 class ResponseBubble(MessageBubble):
@@ -243,7 +319,19 @@ class ResponseBubble(MessageBubble):
     def compose(self) -> ComposeResult:
         yield Static("", classes="bubble-header", id=f"hdr-{self.resp.id}")
         yield Static("", classes="bubble-headers", id=f"hdrs-{self.resp.id}", markup=False)
+        yield Static(
+            "",
+            classes="bubble-toggle bubble-headers-toggle",
+            id=f"hdr-tog-{self.resp.id}",
+            markup=False,
+        )
         yield Static("", classes="bubble-body", id=f"body-{self.resp.id}", markup=False)
+        yield Static(
+            "",
+            classes="bubble-toggle bubble-body-toggle",
+            id=f"body-tog-{self.resp.id}",
+            markup=False,
+        )
         if self.resp.file_info is not None:
             with Horizontal(classes="bubble-action-row", id=f"fcard-{self.resp.id}"):
                 yield Static("s save", id=f"save-{self.resp.id}", classes="bubble-action-link")
@@ -258,7 +346,6 @@ class ResponseBubble(MessageBubble):
                 id=f"pin-{self.resp.id}",
                 classes="bubble-action-link",
             )
-        yield Static("", classes="bubble-toggle", id=f"tog-{self.resp.id}", markup=False)
 
     def on_mount(self) -> None:
         self._sync_content()
@@ -292,7 +379,6 @@ class ResponseBubble(MessageBubble):
             self.post_message(self.PinCarryOverRequested(self))
 
     def on_click(self, event: events.Click) -> None:
-        super().on_click(event)
         wid = event.widget.id if event.widget is not None else None
         if wid == f"save-{self.resp.id}":
             self.action_save_file()
@@ -304,8 +390,9 @@ class ResponseBubble(MessageBubble):
     def _sync_content(self) -> None:
         hdr_widget = self.query_one(f"#hdr-{self.resp.id}", Static)
         hdrs_widget = self.query_one(f"#hdrs-{self.resp.id}", Static)
+        hdr_tog_widget = self.query_one(f"#hdr-tog-{self.resp.id}", Static)
         body_widget = self.query_one(f"#body-{self.resp.id}", Static)
-        tog_widget = self.query_one(f"#tog-{self.resp.id}", Static)
+        body_tog_widget = self.query_one(f"#body-tog-{self.resp.id}", Static)
 
         color = self._status_color(self.resp.status_code)
         size_str = format_bytes(self.resp.size_bytes)
@@ -314,9 +401,7 @@ class ResponseBubble(MessageBubble):
             f"[#9ca3af]·  {self.resp.latency_ms}ms  ·  {size_str}  ·  {escape(self.resp.id)}[/]"
         )
 
-        headers_text, hidden_hdrs = _format_headers_block(self.resp.headers, self.expanded)
-        hdrs_widget.update(headers_text)
-        hdrs_widget.display = bool(headers_text)
+        self._sync_headers_section(self.resp.headers, hdrs_widget, hdr_tog_widget)
 
         if self.resp.file_info is not None:
             fi = self.resp.file_info
@@ -330,28 +415,8 @@ class ResponseBubble(MessageBubble):
             body_widget.display = True
             actions = self.query_one(f"#fcard-{self.resp.id}", Horizontal)
             actions.display = fi.status == "pending"
-            self._is_collapsible = hidden_hdrs > 0
-            tog_widget.display = False
+            self._body_collapsible = False
+            body_tog_widget.display = False
             return
 
-        preview, was_truncated, hidden_lines, hidden_bytes = compute_collapsed_preview(
-            self.resp.body
-        )
-        self._is_collapsible = was_truncated or hidden_hdrs > 0
-
-        body_widget.update(self.resp.body if self.expanded else preview)
-        body_widget.display = bool(self.resp.body)
-
-        if self._is_collapsible:
-            if self.expanded:
-                tog_widget.update("▾ collapse (space)")
-            else:
-                detail = (
-                    f"{hidden_lines} lines / {format_bytes(hidden_bytes)} hidden"
-                    if was_truncated
-                    else f"{hidden_hdrs} headers hidden"
-                )
-                tog_widget.update(f"▸ show more ({detail}) — space")
-            tog_widget.display = True
-        else:
-            tog_widget.display = False
+        self._sync_body_section(self.resp.body, body_widget, body_tog_widget)
