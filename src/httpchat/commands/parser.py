@@ -34,6 +34,7 @@ CommandKind = Literal[
     "open_export",
     "open_help",
     "toggle_preview_format",
+    "toggle_output_format",
     "toggle_autosave",
     "noop",
     "error",
@@ -117,6 +118,12 @@ COMMANDS: tuple[CommandSpec, ...] = (
         "Set binary payload (Tab autocompletes paths; blank opens picker)",
     ),
     CommandSpec("curl", (), "curl", "Toggle draft preview between Raw HTTP and curl"),
+    CommandSpec(
+        "format",
+        ("fmt",),
+        "format [pretty|raw]",
+        "Toggle or set bubble output format (pretty/raw)",
+    ),
     CommandSpec("clear", ("reset",), "clear", "Reset current request draft"),
     CommandSpec(
         "state",
@@ -166,6 +173,11 @@ _AUTOSAVE_TARGETS: dict[str, str] = {
     "resume": "resume",
     "on": "resume",
     "start": "resume",
+}
+
+_FORMAT_TARGETS: dict[str, str] = {
+    "pretty": "pretty",
+    "raw": "raw",
 }
 
 
@@ -352,6 +364,14 @@ def execute_prompt_command(raw_line: str, draft: RequestDraft) -> CommandResult:
 
     if canonical == "curl":
         return CommandResult(kind="toggle_preview_format")
+
+    if canonical == "format":
+        if not arg:
+            return CommandResult(kind="toggle_output_format", subtarget="toggle")
+        fmt_target = _FORMAT_TARGETS.get(arg.lower())
+        if fmt_target is None:
+            return CommandResult(kind="error", message="Usage: format [pretty|raw]")
+        return CommandResult(kind="toggle_output_format", subtarget=fmt_target)
 
     if canonical == "state":
         sub = _STATE_TARGETS.get(arg.lower(), "cookies") if arg else "cookies"
@@ -610,6 +630,19 @@ def suggest_prompt_completions(
         return [
             PromptSuggestion(insert_text=f"{cmd_raw} {name}", display=name, description=desc)
             for name, desc in actions
+            if not q or name.startswith(q)
+        ]
+
+    # 10. format pretty | raw
+    if canonical == "format":
+        q = arg_raw.strip().lower()
+        modes = (
+            ("pretty", "Format and syntax-highlight bubble bodies"),
+            ("raw", "Show exact unformatted wire bodies"),
+        )
+        return [
+            PromptSuggestion(insert_text=f"{cmd_raw} {name}", display=name, description=desc)
+            for name, desc in modes
             if not q or name.startswith(q)
         ]
 
