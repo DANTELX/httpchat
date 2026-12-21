@@ -14,6 +14,7 @@ from textual.widgets import DataTable, Input, Static
 from httpchat.models import CookieEntry
 from httpchat.session.state import SessionStateManager
 from httpchat.session.storage import SessionStorage
+from httpchat.themes import active_scheme
 
 
 class StateDrawerModal(ModalScreen[bool]):
@@ -114,26 +115,27 @@ class StateDrawerModal(ModalScreen[bool]):
         self.query_one("#tab-hdrs-vars", Static).set_class(tab == "hdrs", "active")
         self.query_one("#tab-snapshots", Static).set_class(tab == "snapshots", "active")
 
+        s = active_scheme(self)
         footer = self.query_one("#state-footer", Static)
         if tab == "cookies":
             footer.update(
-                "[bold #e6edf3]1/2/3[/] tabs   [bold #e6edf3]a[/] add   "
-                "[bold #e6edf3]t[/] toggle   [bold #e6edf3]d[/] delete   "
-                "[bold #e6edf3]c[/] clear   [bold #e6edf3]esc[/] close"
+                f"[bold {s.text}]1/2/3[/] tabs   [bold {s.text}]a[/] add   "
+                f"[bold {s.text}]t[/] toggle   [bold {s.text}]d[/] delete   "
+                f"[bold {s.text}]c[/] clear   [bold {s.text}]esc[/] close"
             )
             self.query_one("#cookies-table", DataTable).focus()
         elif tab == "hdrs":
             footer.update(
-                "[bold #e6edf3]1/2/3[/] tabs   [bold #e6edf3]a[/] add   "
-                "[bold #e6edf3]t[/] toggle hdr   [bold #e6edf3]d[/] delete   "
-                "[bold #e6edf3]tab[/] switch table   [bold #e6edf3]esc[/] close"
+                f"[bold {s.text}]1/2/3[/] tabs   [bold {s.text}]a[/] add   "
+                f"[bold {s.text}]t[/] toggle hdr   [bold {s.text}]d[/] delete   "
+                f"[bold {s.text}]tab[/] switch table   [bold {s.text}]esc[/] close"
             )
             self.query_one("#headers-table", DataTable).focus()
         else:
             footer.update(
-                "[bold #e6edf3]1/2/3[/] tabs   [bold #e6edf3]a[/] save as   "
-                "[bold #e6edf3]r[/] restore   [bold #e6edf3]d[/] delete   "
-                "[bold #e6edf3]esc[/] close"
+                f"[bold {s.text}]1/2/3[/] tabs   [bold {s.text}]a[/] save as   "
+                f"[bold {s.text}]r[/] restore   [bold {s.text}]d[/] delete   "
+                f"[bold {s.text}]esc[/] close"
             )
             self.query_one("#snapshots-table", DataTable).focus()
 

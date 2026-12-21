@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from httpchat.config import resolve_config_dir
 from httpchat.models import (
     ChatMessage,
     FileInfo,
@@ -41,14 +42,7 @@ class SessionStorage:
     """Persists session JSONL transcripts and named state snapshots securely."""
 
     def __init__(self, config_dir: Path | None = None) -> None:
-        if config_dir is not None:
-            base = Path(config_dir)
-        elif env_dir := os.environ.get("HTTPCHAT_CONFIG_DIR"):
-            base = Path(env_dir)
-        else:
-            base = Path.home() / ".config" / "httpchat"
-
-        self.config_dir = base.expanduser()
+        self.config_dir = resolve_config_dir(config_dir)
         self.sessions_dir = self.config_dir / "sessions"
         self.snapshots_dir = self.config_dir / "snapshots"
         self._ensure_dirs()

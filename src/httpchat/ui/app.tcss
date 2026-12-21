@@ -1,4 +1,4 @@
-/* Minimalist terminal-native stylesheet for httpchat (contrast-audited) */
+/* Minimalist terminal-native stylesheet for httpchat (theme-driven, contrast-audited) */
 
 Screen {
     background: $background;
@@ -10,8 +10,8 @@ StatusBar {
     height: auto;
     padding: 1 2;
     background: $background;
-    color: #e6edf3;
-    border-bottom: solid $panel-lighten-2;
+    color: $hc-text;
+    border-bottom: solid $hc-border;
 }
 
 KeyBar {
@@ -19,8 +19,8 @@ KeyBar {
     height: auto;
     padding: 0 2;
     background: $panel;
-    color: #9ca3af;
-    border-top: solid $panel-lighten-2;
+    color: $hc-muted;
+    border-top: solid $hc-border;
 }
 
 #chat-area {
@@ -45,15 +45,15 @@ KeyBar {
     margin: 0 6 1 0;
     padding: 0 1;
     background: $background;
-    color: #58d1eb;
-    border: solid $panel-lighten-2;
+    color: $hc-accent;
+    border: solid $hc-border;
     text-style: bold;
 }
 
 #scroll-to-bottom:hover {
     background: $background;
-    color: #f8fafc;
-    border: solid #58d1eb;
+    color: $hc-highlight;
+    border: solid $hc-accent;
 }
 
 #empty-state {
@@ -61,7 +61,7 @@ KeyBar {
     height: auto;
     padding: 2 2;
     margin: 1 0;
-    color: #9ca3af;
+    color: $hc-muted;
     text-align: center;
 }
 
@@ -91,7 +91,7 @@ MessageBubble:focus {
 }
 
 RequestBubble {
-    border-right: thick #58d1eb;
+    border-right: thick $hc-accent;
     padding: 0 2 0 1;
     align-horizontal: right;
 }
@@ -108,50 +108,50 @@ ResponseBubble {
 }
 
 ResponseBubble.status-2xx {
-    border-left: thick #4ade80;
+    border-left: thick $hc-success;
 }
 
 ResponseBubble.status-3xx {
-    border-left: thick #58d1eb;
+    border-left: thick $hc-accent;
 }
 
 ResponseBubble.status-4xx {
-    border-left: thick #fbbf24;
+    border-left: thick $hc-warning;
 }
 
 ResponseBubble.status-5xx {
-    border-left: thick #f87171;
+    border-left: thick $hc-error;
 }
 
 ResponseBubble.status-err {
-    border-left: thick #f87171;
+    border-left: thick $hc-error;
 }
 
 .bubble-header {
     width: 100%;
     height: auto;
-    color: #e6edf3;
+    color: $hc-text;
     text-style: bold;
 }
 
 .bubble-headers {
     width: 100%;
     height: auto;
-    color: #9ca3af;
+    color: $hc-muted;
 }
 
 .bubble-body {
     width: 100%;
     height: auto;
     margin-top: 1;
-    color: #e6edf3;
+    color: $hc-text;
 }
 
 .bubble-toggle {
     width: auto;
     height: 1;
     margin-top: 1;
-    color: #58d1eb;
+    color: $hc-accent;
 }
 
 .bubble-headers-toggle {
@@ -168,11 +168,11 @@ ResponseBubble.status-err {
     width: auto;
     height: 1;
     margin-right: 3;
-    color: #58d1eb;
+    color: $hc-accent;
 }
 
 .bubble-action-link.done {
-    color: #4ade80;
+    color: $hc-success;
 }
 
 /* Minimalist bottom composer: Draft Strip + Command Prompt */
@@ -180,7 +180,7 @@ Composer {
     width: 100%;
     height: auto;
     background: $background;
-    border-top: solid $panel-lighten-2;
+    border-top: solid $hc-border;
     padding: 0;
 }
 
@@ -188,7 +188,7 @@ Composer {
     width: 100%;
     height: 1;
     padding: 0 2;
-    color: #9ca3af;
+    color: $hc-muted;
 }
 
 #draft-scroll {
@@ -201,7 +201,7 @@ Composer {
 #draft-preview-text {
     width: 100%;
     height: auto;
-    color: #e6edf3;
+    color: $hc-text;
 }
 
 #prompt-autocomplete {
@@ -209,33 +209,33 @@ Composer {
     height: auto;
     max-height: 10;
     padding: 0 2;
-    border-top: solid $panel-lighten-2;
+    border-top: solid $hc-border;
     background: $surface;
 }
 
 .ac-row {
     width: 100%;
     height: 1;
-    color: #e6edf3;
+    color: $hc-text;
 }
 
 .ac-selected {
-    background: $primary-darken-2;
-    color: #f8fafc;
+    background: $hc-selection-bg;
+    color: $hc-highlight;
 }
 
 #prompt-row {
     width: 100%;
     height: auto;
     padding: 0 2;
-    border-top: solid $panel-lighten-2;
+    border-top: solid $hc-border;
     background: $surface;
 }
 
 #prompt-sigil {
     width: auto;
     height: 1;
-    color: #58d1eb;
+    color: $hc-accent;
     text-style: bold;
 }
 
@@ -244,7 +244,7 @@ Composer {
     height: 1;
     border: none;
     background: transparent;
-    color: #f8fafc;
+    color: $hc-highlight;
     padding: 0;
 }
 
@@ -252,15 +252,15 @@ Composer {
     width: 100%;
     height: 1;
     padding: 0 2;
-    color: #9ca3af;
+    color: $hc-muted;
 }
 
 .val-ok {
-    color: #4ade80;
+    color: $hc-success;
 }
 
 .val-err {
-    color: #f87171;
+    color: $hc-error;
 }
 
 /* Minimalist keyboard-first modals */
@@ -276,7 +276,7 @@ ModalScreen {
     max-height: 86%;
     overflow-y: auto;
     background: $background;
-    border: solid $primary-darken-1;
+    border: solid $hc-modal-border;
     padding: 1 2;
 }
 
@@ -288,8 +288,8 @@ ModalScreen {
     width: 100%;
     height: auto;
     text-style: bold;
-    color: #58d1eb;
-    border-bottom: solid $panel-lighten-2;
+    color: $hc-accent;
+    border-bottom: solid $hc-border;
     margin-bottom: 1;
 }
 
@@ -297,18 +297,18 @@ ModalScreen {
     width: 100%;
     height: 1;
     margin-bottom: 1;
-    color: #9ca3af;
+    color: $hc-muted;
 }
 
 .modal-tab {
     width: auto;
     height: 1;
     margin-right: 3;
-    color: #9ca3af;
+    color: $hc-muted;
 }
 
 .modal-tab.active {
-    color: #58d1eb;
+    color: $hc-accent;
     text-style: bold;
 }
 
@@ -323,7 +323,7 @@ ModalScreen {
 .modal-sigil {
     width: auto;
     height: 1;
-    color: #58d1eb;
+    color: $hc-accent;
     text-style: bold;
 }
 
@@ -332,7 +332,7 @@ ModalScreen {
     height: 1;
     border: none;
     background: transparent;
-    color: #f8fafc;
+    color: $hc-highlight;
     padding: 0;
 }
 
@@ -340,14 +340,14 @@ ModalScreen {
     width: 100%;
     height: 1;
     margin-top: 1;
-    color: #9ca3af;
+    color: $hc-muted;
 }
 
 .modal-footer {
     width: 100%;
     height: auto;
-    color: #9ca3af;
-    border-top: solid $panel-lighten-2;
+    color: $hc-muted;
+    border-top: solid $hc-border;
     margin-top: 1;
 }
 
@@ -367,7 +367,7 @@ ModalScreen {
 .section-label {
     width: 100%;
     height: 1;
-    color: #9ca3af;
+    color: $hc-muted;
     margin-top: 1;
 }
 
@@ -395,4 +395,30 @@ ModalScreen {
     height: 12;
     border: none;
     background: $surface;
+}
+
+#theme-picker-body {
+    width: 100%;
+    height: 15;
+    margin-top: 0;
+}
+
+#theme-list {
+    width: 28;
+    height: 100%;
+    border: none;
+    background: $surface;
+    margin-right: 1;
+}
+
+#theme-preview-pane {
+    width: 1fr;
+    height: 100%;
+    padding: 1 2;
+    background: $surface;
+}
+
+#theme-preview-content {
+    width: 100%;
+    height: auto;
 }

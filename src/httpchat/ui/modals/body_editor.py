@@ -12,6 +12,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Static, TextArea
 
 from httpchat.models import BodyMode, RequestBody
+from httpchat.themes import active_scheme
 
 _EDITOR_MODES: tuple[BodyMode, ...] = (BodyMode.JSON, BodyMode.FORM, BodyMode.RAW, BodyMode.NONE)
 
@@ -49,9 +50,10 @@ class BodyEditorModal(ModalScreen[RequestBody | None]):
                 yield Static("none", id="bmode-none", classes="modal-tab")
             yield TextArea(self._content, id="body-editor-area")
             yield Static("", id="body-editor-status", classes="modal-status", markup=False)
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]Ctrl+S[/] or [bold #e6edf3]Ctrl+Enter[/] apply   "
-                "[bold #e6edf3]Ctrl+T[/] mode   [bold #e6edf3]Esc[/] cancel",
+                f"[bold {s.text}]Ctrl+S[/] or [bold {s.text}]Ctrl+Enter[/] apply   "
+                f"[bold {s.text}]Ctrl+T[/] mode   [bold {s.text}]Esc[/] cancel",
                 classes="modal-footer",
             )
 

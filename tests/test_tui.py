@@ -1131,3 +1131,136 @@ async def test_tui_scroll_to_bottom_button_and_shortcuts() -> None:
         await pilot.pause()
         assert vp.max_scroll_y == 0
         assert btn.display is False
+
+
+async def test_tui_theme_picker_preview_cancel_apply_and_persistence(tmp_path: Path) -> None:
+    from textual.widgets import OptionList
+
+    from httpchat.config import AppConfig, ConfigStore, SessionConfig, UIConfig
+    from httpchat.themes import THEMES
+    from httpchat.ui.modals.theme_modal import ThemeModal
+    from httpchat.ui.widgets.status_bar import KeyBar, StatusBar
+
+    storage = SessionStorage(config_dir=tmp_path / "cfg")
+    config_store = ConfigStore(config_dir=tmp_path / "cfg")
+    app = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="theme-test",
+        transport=_mock_transport(),
+        storage=storage,
+        config_store=config_store,
+    )
+    async with app.run_test(size=(120, 38)) as pilot:
+        await pilot.pause()
+        assert app.color_scheme is THEMES["default"]
+        assert app.theme == "httpchat-default"
+
+        prompt = app.query_one("#prompt-input", Input)
+        feedback = app.query_one("#prompt-feedback", Static)
+
+        # Send a request so existing bubbles get re-rendered during live preview
+        prompt.value = "GET /v2"
+        await pilot.press("enter")
+        await pilot.press("ctrl+enter")
+        await pilot.pause(0.1)
+        assert len(app.query(ResponseBubble)) == 1
+
+        # Bare `theme` opens ThemeModal with palette preview & swatches
+        prompt.value = "theme"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, ThemeModal)
+        preview_widget = app.screen.query_one("#theme-preview-content", Static)
+        preview_text = str(preview_widget.render())
+        assert "Default" in preview_text
+        assert THEMES["default"].accent in preview_text
+
+        # Navigating with `down` / `j` live-previews WITHOUT persisting to config.toml
+        assert app.screen.query_one("#theme-list", OptionList).highlighted == 0
+        await pilot.press("down")
+        await pilot.pause()
+        assert app.color_scheme is THEMES["catppuccin-mocha"]
+        assert app.theme == "httpchat-catppuccin-mocha"
+        assert "Catppuccin Mocha" in str(preview_widget.render())
+        assert not config_store.config_path.exists()
+
+        await pilot.press("j")
+        await pilot.pause()
+        assert app.color_scheme is THEMES["dracula"]
+        assert app.theme == "httpchat-dracula"
+        assert "Dracula" in str(preview_widget.render())
+        assert not config_store.config_path.exists()
+
+        # Pressing Esc cancels and reverts live preview cleanly
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, ThemeModal)
+        assert app.color_scheme is THEMES["default"]
+        assert app.theme == "httpchat-default"
+        assert not config_store.config_path.exists()
+
+        # Invalid direct theme shows error feedback and keeps current theme
+        prompt.focus()
+        prompt.value = "theme bogus"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.color_scheme is THEMES["default"]
+        assert "Unknown theme" in str(feedback.render())
+
+        # Re-open ThemeModal, move to dracula, and press Enter to apply & persist
+        prompt.value = "theme"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, ThemeModal)
+        await pilot.press("down", "down", "enter")
+        await pilot.pause()
+        assert not isinstance(app.screen, ThemeModal)
+        assert app.color_scheme is THEMES["dracula"]
+        assert app.theme == "httpchat-dracula"
+        assert app.config_store.load().ui.theme == "dracula"
+        assert str(app.query_one(StatusBar).styles.color.hex).lower() == THEMES["dracula"].text
+        assert str(app.query_one(KeyBar).styles.color.hex).lower() == THEMES["dracula"].muted
+
+        # Direct `theme nord` command still works and persists
+        prompt.focus()
+        prompt.value = "theme nord"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.color_scheme is THEMES["nord"]
+        assert app.config_store.load().ui.theme == "nord"
+
+        # Ensure other modals open cleanly under a non-default theme
+        for trigger in ("help", "state", "inspect"):
+            if trigger == "help":
+                prompt.focus()
+                prompt.value = "help"
+                await pilot.press("enter")
+            elif trigger == "state":
+                await pilot.press("ctrl+s")
+            else:
+                app.query_one(ResponseBubble).focus()
+                await pilot.press("i")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+
+    # Reopening against the same config_dir restores persisted theme and config defaults
+    config_store.save(
+        AppConfig(
+            ui=UIConfig(theme="tokyo-night", pretty_output=False),
+            session=SessionConfig(autosave=False),
+        )
+    )
+    reopened = HttpChatApp(
+        base_url="https://api.example.com",
+        session_id="theme-reopen",
+        transport=_mock_transport(),
+        storage=storage,
+    )
+    async with reopened.run_test(size=(120, 38)) as pilot:
+        await pilot.pause()
+        assert reopened.color_scheme is THEMES["tokyo-night"]
+        assert reopened.theme == "httpchat-tokyo-night"
+        assert reopened.pretty_output is False
+        assert reopened.autosave is False
+        assert reopened.query_one("#empty-state", WelcomeBanner).display is True

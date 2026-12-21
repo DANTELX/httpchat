@@ -13,6 +13,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Static
 
 from httpchat.commands import COMMANDS
+from httpchat.themes import ColorScheme, active_scheme
 
 _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
@@ -70,28 +71,31 @@ _SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
 )
 
 
-def _render_commands_text() -> str:
+def _render_commands_text(scheme: ColorScheme) -> str:
     lines: list[str] = [
-        "[bold #58d1eb]HTTP Shorthands[/]",
-        f"  [bold #e6edf3]{'METHOD /path [json]':<32}[/]  Set method, path, and optional JSON body",
-        f"  [bold #e6edf3]{'https://host/path or /path':<32}[/]  "
+        f"[bold {scheme.accent}]HTTP Shorthands[/]",
+        f"  [bold {scheme.text}]{'METHOD /path [json]':<32}[/]  "
+        "Set method, path, and optional JSON body",
+        f"  [bold {scheme.text}]{'https://host/path or /path':<32}[/]  "
         "Set target URL or relative path directly",
         "",
-        "[bold #58d1eb]Commands[/]",
+        f"[bold {scheme.accent}]Commands[/]",
     ]
     for spec in COMMANDS:
         alias_str = f" ({', '.join(spec.aliases)})" if spec.aliases else ""
         left = f"{spec.usage}{alias_str}"
-        lines.append(f"  [bold #e6edf3]{escape(f'{left:<34}')}[/]  {escape(spec.description)}")
+        lines.append(
+            f"  [bold {scheme.text}]{escape(f'{left:<34}')}[/]  {escape(spec.description)}"
+        )
     return "\n".join(lines)
 
 
-def _render_shortcuts_text() -> str:
+def _render_shortcuts_text(scheme: ColorScheme) -> str:
     lines: list[str] = []
     for group_name, entries in _SHORTCUT_GROUPS:
-        lines.append(f"[bold #58d1eb]{escape(group_name)}[/]")
+        lines.append(f"[bold {scheme.accent}]{escape(group_name)}[/]")
         for key, desc in entries:
-            lines.append(f"  [bold #e6edf3]{escape(f'{key:<18}')}[/]  {escape(desc)}")
+            lines.append(f"  [bold {scheme.text}]{escape(f'{key:<18}')}[/]  {escape(desc)}")
         lines.append("")
     return "\n".join(lines).rstrip()
 
@@ -120,9 +124,10 @@ class HelpModal(ModalScreen[None]):
                 yield Static("[2] shortcuts", id="help-tab-shortcuts", classes="modal-tab")
             with VerticalScroll(classes="modal-scroll", id="help-scroll"):
                 yield Static("", id="help-content", markup=True)
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]1/2[/] or [bold #e6edf3]Tab[/] switch tab   "
-                "[bold #e6edf3]Up/Down[/] scroll   [bold #e6edf3]Esc[/] close",
+                f"[bold {s.text}]1/2[/] or [bold {s.text}]Tab[/] switch tab   "
+                f"[bold {s.text}]Up/Down[/] scroll   [bold {s.text}]Esc[/] close",
                 classes="modal-footer",
             )
 
@@ -139,11 +144,12 @@ class HelpModal(ModalScreen[None]):
             self._tab == "shortcuts",
             "active",
         )
+        s = active_scheme(self)
         content = self.query_one("#help-content", Static)
         if self._tab == "commands":
-            content.update(_render_commands_text())
+            content.update(_render_commands_text(s))
         else:
-            content.update(_render_shortcuts_text())
+            content.update(_render_shortcuts_text(s))
         self.query_one("#help-scroll", VerticalScroll).scroll_home(animate=False)
 
     def on_click(self, event: events.Click) -> None:

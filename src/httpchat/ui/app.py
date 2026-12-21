@@ -15,6 +15,7 @@ from textual.binding import Binding
 from textual.screen import ModalScreen
 from textual.widgets import Input
 
+from httpchat.config import AppConfig, ConfigStore
 from httpchat.http_engine.client import HttpClient
 from httpchat.http_engine.curl_export import to_curl
 from httpchat.models import (
@@ -33,6 +34,14 @@ from httpchat.session.exporter import (
 from httpchat.session.search import SearchHit
 from httpchat.session.state import SessionStateManager, apply_carryover, detect_carryover
 from httpchat.session.storage import SessionStorage
+from httpchat.themes import (
+    DEFAULT_SCHEME,
+    THEME_NAMES,
+    ColorScheme,
+    get_scheme,
+    list_schemes,
+    resolve_scheme,
+)
 from httpchat.ui.modals.body_editor import BodyEditorModal
 from httpchat.ui.modals.export_modal import ExportAction, ExportModal
 from httpchat.ui.modals.file_picker import FilePickerModal
@@ -40,6 +49,7 @@ from httpchat.ui.modals.help_modal import HelpModal
 from httpchat.ui.modals.inspect_modal import DiffModal, InspectModal
 from httpchat.ui.modals.search_modal import SearchModal
 from httpchat.ui.modals.state_drawer import StateDrawerModal
+from httpchat.ui.modals.theme_modal import ThemeModal
 from httpchat.ui.widgets.bubble import MessageBubble, ResponseBubble
 from httpchat.ui.widgets.chat_viewport import ChatArea, ChatViewport
 from httpchat.ui.widgets.composer import Composer
@@ -84,6 +94,7 @@ class HttpChatApp(App[None]):
         session_id: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         storage: SessionStorage | None = None,
+        config_store: ConfigStore | None = None,
     ) -> None:
         super().__init__()
         self.base_url = base_url.strip()
@@ -91,12 +102,22 @@ class HttpChatApp(App[None]):
         self.state = SessionState()
         self.state_manager = SessionStateManager(self.state)
         self.storage = storage or self._create_default_storage()
+        self.config_store = config_store or ConfigStore(config_dir=self.storage.config_dir)
+        self.config: AppConfig = self.config_store.load()
+        for scheme in list_schemes():
+            self.register_theme(scheme.to_textual_theme())
+        self.color_scheme: ColorScheme = resolve_scheme(self.config.ui.theme)
+        self.theme = self.color_scheme.textual_theme_name
         self.http_client = HttpClient(transport=transport)
-        self.autosave: bool = True
-        self.pretty_output: bool = True
+        self.autosave: bool = self.config.session.autosave
+        self.pretty_output: bool = self.config.ui.pretty_output
         self.messages: list[RequestMessage | ResponseMessage] = []
         self.pending_downloads: dict[str, bytes] = {}
         self._msg_seq = 0
+
+    def get_theme_variable_defaults(self) -> dict[str, str]:
+        """Provide fallback values for all custom `$hc-*` CSS variables."""
+        return DEFAULT_SCHEME.css_variables()
 
     @staticmethod
     def _create_default_storage() -> SessionStorage:
@@ -120,7 +141,7 @@ class HttpChatApp(App[None]):
             header_count=len(self.state.persistent_headers),
             var_count=len(self.state.variables),
         )
-        yield ChatArea()
+        yield ChatArea(pretty_output=self.pretty_output)
         yield Composer(base_url=self.base_url, variables=self.state.variables)
         yield KeyBar()
 
@@ -134,6 +155,12 @@ class HttpChatApp(App[None]):
                 self.storage.start_session(self.current_transcript())
         else:
             self.storage.start_session(self.current_transcript())
+        if self.config_store.last_load_error:
+            self.notify(
+                f"Config warning: {self.config_store.last_load_error}",
+                title="Config",
+                severity="warning",
+            )
         self.query_one("#prompt-input", Input).focus()
 
     async def on_unmount(self) -> None:
@@ -192,6 +219,55 @@ class HttpChatApp(App[None]):
         )
         if record and self.autosave:
             self.storage.append_state(self.session_id, self.state)
+
+    def _refresh_themed_widgets(self) -> None:
+        self.query_one(StatusBar).refresh_theme()
+        self.query_one(KeyBar).refresh_theme()
+        self.query_one(ChatViewport).refresh_theme()
+        self.query_one(Composer).refresh_theme()
+
+    def apply_theme_preview(self, scheme: ColorScheme) -> None:
+        """Apply a colorscheme live across the app without persisting it to disk."""
+        self.color_scheme = scheme
+        self.theme = scheme.textual_theme_name
+        self._refresh_themed_widgets()
+
+    def action_open_theme_picker(self) -> None:
+        """Open the interactive colorscheme picker modal with live preview."""
+
+        def _handle_choice(chosen: ColorScheme | None) -> None:
+            if chosen is not None:
+                self.action_set_theme(chosen.name)
+
+        self.push_screen(
+            ThemeModal(self.color_scheme, on_preview=self.apply_theme_preview),
+            callback=_handle_choice,
+        )
+
+    def action_set_theme(self, theme_name: str = "") -> None:
+        """Open the theme picker modal or directly switch & persist a colorscheme."""
+        if not theme_name:
+            self.action_open_theme_picker()
+            return
+
+        composer = self.query_one(Composer)
+        scheme = get_scheme(theme_name)
+        if scheme is None:
+            composer.show_feedback(
+                f"Unknown theme '{theme_name}'. Available: {', '.join(THEME_NAMES)}",
+                is_error=True,
+            )
+            return
+
+        self.apply_theme_preview(scheme)
+        self.config.ui.theme = scheme.name
+        try:
+            self.config_store.save(self.config)
+        except OSError as exc:
+            self.notify(f"Could not save config: {exc}", title="Config", severity="warning")
+
+        composer.show_feedback(f"Theme set to {scheme.name}")
+        self.notify(f"Theme: {scheme.display_name} ({scheme.name})", title="Theme")
 
     def action_set_autosave(
         self,
@@ -530,6 +606,8 @@ class HttpChatApp(App[None]):
                 else ("resume" if res.subtarget == "resume" else "toggle")
             )
             self.action_set_autosave(mode_arg)
+        elif res.kind == "set_theme":
+            self.action_set_theme(res.subtarget)
         elif res.kind == "open_file_picker":
             self.action_pick_file(file_mode=res.file_mode)
         elif res.kind == "open_body_editor":

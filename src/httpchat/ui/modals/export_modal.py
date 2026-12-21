@@ -13,6 +13,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Input, Static
 
+from httpchat.themes import active_scheme
+
 
 @dataclass(frozen=True)
 class ExportAction:
@@ -66,9 +68,10 @@ class ExportModal(ModalScreen[ExportAction | None]):
             with Horizontal(classes="modal-input-row"):
                 yield Static("> ", classes="modal-sigil")
                 yield Input(value=default_path, id="export-path-input", classes="modal-input")
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]Tab[/] format   [bold #e6edf3]Ctrl+T[/] mask   "
-                "[bold #e6edf3]Enter[/] execute   [bold #e6edf3]Esc[/] cancel",
+                f"[bold {s.text}]Tab[/] format   [bold {s.text}]Ctrl+T[/] mask   "
+                f"[bold {s.text}]Enter[/] execute   [bold {s.text}]Esc[/] cancel",
                 classes="modal-footer",
             )
 

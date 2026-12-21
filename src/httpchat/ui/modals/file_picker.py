@@ -12,6 +12,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import DirectoryTree, Input, Static
 
+from httpchat.themes import active_scheme
+
 
 class FilePickerModal(ModalScreen[Path | None]):
     """Keyboard-first file browser for opening attachments or choosing save paths."""
@@ -52,9 +54,10 @@ class FilePickerModal(ModalScreen[Path | None]):
                     classes="modal-input",
                 )
             yield Static("", id="file-picker-error", classes="modal-status val-err", markup=False)
+            s = active_scheme(self)
             yield Static(
-                "[bold #e6edf3]Enter[/] select/confirm   [bold #e6edf3]Tab[/] tree/path   "
-                "[bold #e6edf3]Backspace/Ctrl+Up[/] parent dir   [bold #e6edf3]Esc[/] cancel",
+                f"[bold {s.text}]Enter[/] select/confirm   [bold {s.text}]Tab[/] tree/path   "
+                f"[bold {s.text}]Backspace/Ctrl+Up[/] parent dir   [bold {s.text}]Esc[/] cancel",
                 classes="modal-footer",
             )
 
